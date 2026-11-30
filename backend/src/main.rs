@@ -1,3 +1,4 @@
+mod auth;
 mod gateway;
 use std::{env, net::SocketAddr, sync::Arc};
 use axum::{
@@ -19,7 +20,8 @@ use tracing::{info, warn};
 #[derive(Clone)]
 struct AppState {
     service: Arc<MovieBoxService>,
-    stream_access_token: Option<String>,
+    stream_lookup_enabled: bool,
+    session_verifier: auth::SessionVerifier,
 }
 
 #[derive(Deserialize)]
@@ -146,19 +148,15 @@ async fn streams(
     Query(q): Query<StreamQuery>,
 ) -> ApiResult {
     validate_id(&q.id)?;
-    // Stream discovery is disabled unless the operator explicitly enables it.
-    // A server-side bearer token is required; never put it in browser JavaScript.
-    let Some(expected) = state.stream_access_token.as_deref() else {
+    // The operator explicitly enables source lookup on Render. No global
+    // bearer token is ever distributed to users or stored in browsers.
+    if !state.stream_lookup_enabled {
         return Err(ApiError(StatusCode::NOT_IMPLEMENTED, "stream_resolution_disabled",
-            "Set STREAM_ACCESS_TOKEN on a private deployment to enable release lookup.".into()));
-    };
-    let token = headers.get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-    if token != Some(expected) {
-        return Err(ApiError(StatusCode::UNAUTHORIZED, "unauthorized",
-            "A valid stream access token is required.".into()));
+            "Source lookup is disabled by the server operator.".into()));
     }
+    state.session_verifier.verify(&headers).await.map_err(|e|
+        ApiError(e.status(), "invalid_session", e.message().into())
+    )?;
     let provider = provider_from(q.provider.as_deref())?;
     let season = q.season.unwrap_or(0);
     let episode = q.episode.unwrap_or(0);
@@ -213,14 +211,17 @@ async fn main() {
         Ok(value) => AllowOrigin::exact(value),
         Err(_) => panic!("FRONTEND_ORIGIN must be a valid origin"),
     };
-    let stream_access_token = env::var("STREAM_ACCESS_TOKEN").ok()
-        .filter(|token| token.len() >= 24);
+    let stream_lookup_enabled = env::var("ENABLE_STREAM_LOOKUP")
+        .map(|value| value.eq_ignore_ascii_case("true")).unwrap_or(false);
+    let verifier=auth::SessionVerifier::new();
     let state = AppState {
         service: Arc::new(MovieBoxService::new()),
-        stream_access_token,
+        stream_lookup_enabled,
+        session_verifier: verifier.clone(),
     };
-    let media_gateway = gateway::Gateway::new(state.stream_access_token.clone());
-    if media_gateway.allow.is_empty(){warn!("HTTP media gateway is disabled: configure MEDIA_PROXY_ALLOWED_HOSTS with approved hostnames")}
+    if !stream_lookup_enabled{warn!("Source lookup disabled: set ENABLE_STREAM_LOOKUP=true to enable for signed-in users")}
+    let media_gateway = gateway::Gateway::new(verifier);
+    if media_gateway.allow.is_empty(){warn!("HTTP media gateway disabled: configure MEDIA_PROXY_ALLOWED_HOSTS with authorized hosts")}
     let media_routes = Router::new()
         .route("/api/playback/prepare",post(gateway::prepare))
         .route("/api/playback/file/{token}",get(gateway::file))
