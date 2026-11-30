@@ -71,3 +71,19 @@ test("no provider media URL or private token is stored in recommendation cache",
  assert.match(discover,/JSON\.stringify\(\{version:RECO_VERSION,categories,checkedAt\}\)/);
  assert.doesNotMatch(discover.slice(discover.indexOf("const RECOMMENDATION_SEEDS"),discover.indexOf('$("#discover-form")')),/resolver_url|STREAM_ACCESS_TOKEN|sessionToken/);
 });
+
+test("search results are before suggestions but hidden by default",()=>{
+ const resultsIndex=markup.indexOf('id="explore-results-section"');
+ const suggestionsIndex=markup.indexOf('id="explore-recommendations"');
+ assert.ok(resultsIndex>=0&&suggestionsIndex>resultsIndex);
+ assert.match(markup,/id="explore-results-section"[^>]*hidden/);
+ assert.match(css,/\.explore-results-section\[hidden\]\{display:none!important\}/);
+});
+test("results appear when searching or opening watchlist, hide when query cleared",()=>{
+ assert.match(discover,/const visible=showSaved\|\|Boolean\(lastQuery\)/);
+ assert.match(discover,/showResultSection\(visible\)/);
+ assert.match(discover,/showResultSection\(true\)/);
+ assert.match(discover,/if\(!\$\("#q"\)\.value\.trim\(\)\)clearSearchResults\(\)/);
+ assert.match(discover,/if\(request\)\{request\.abort\(\);request=null\}/);
+ assert.match(discover,/seq\+\+;/);
+});
