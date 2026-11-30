@@ -29,10 +29,11 @@ class _ShellState extends State<Shell>{
  final api=MovieBoxApi();
  final query=TextEditingController();
  int tab=0;
- bool searching=false,loadingProgress=false;
+ bool searching=false,loadingProgress=false,loadingSaved=false;
  String? error;
  List<MovieTitle> results=[];
  List<ResumeEntry> recent=[];
+ List<MovieTitle> savedTitles=[];
  @override void initState(){super.initState();_refreshProgress();}
  @override void dispose(){query.dispose();api.dispose();super.dispose();}
  void alert(String text){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(text)));}
@@ -59,23 +60,34 @@ class _ShellState extends State<Shell>{
    builder:(_)=>TitlePage(api:api,title:title,initialSeason:season,initialEpisode:episode)));
   _refreshProgress();
  }
+ Future<void> _refreshSaved()async{
+  if(loadingSaved)return;
+  setState(()=>loadingSaved=true);
+  try{
+   final items=await api.savedTitles();
+   if(mounted)setState(()=>savedTitles=items);
+  }catch(e){if(mounted)alert('Saved titles: $e');}
+  finally{if(mounted)setState(()=>loadingSaved=false);}
+ }
  void _switch(int index){
   setState(()=>tab=index);
   if(index==0||index==2)_refreshProgress();
+  if(index==3)_refreshSaved();
  }
  @override Widget build(BuildContext context){
   return Scaffold(
    appBar:AppBar(title:const Row(children:[
     Icon(Icons.play_circle_fill,color:accent),SizedBox(width:9),Text('moviebox',style:TextStyle(fontWeight:FontWeight.w800))
-   ]),actions:[IconButton(tooltip:'Account',icon:const Icon(Icons.account_circle_outlined),onPressed:()=>_switch(3))]),
+   ]),actions:[IconButton(tooltip:'Account',icon:const Icon(Icons.account_circle_outlined),onPressed:()=>_switch(4))]),
    body:SafeArea(child:IndexedStack(index:tab,children:[
-    _home(),_explore(),_continue(),AccountPage(onChanged:(){setState((){});_refreshProgress();}),
+    _home(),_explore(),_continue(),_saved(),AccountPage(onChanged:(){setState((){});_refreshProgress();_refreshSaved();}),
    ])),
    bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:_switch,
     destinations:const [
      NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'Home'),
      NavigationDestination(icon:Icon(Icons.search),label:'Explore'),
      NavigationDestination(icon:Icon(Icons.playlist_play_outlined),label:'Continue'),
+     NavigationDestination(icon:Icon(Icons.bookmark_border),label:'Saved'),
      NavigationDestination(icon:Icon(Icons.person_outline),label:'Account'),
     ]),
   );
@@ -125,6 +137,17 @@ class _ShellState extends State<Shell>{
      style:TextStyle(fontSize:22,fontWeight:FontWeight.w700))),
    if(recent.isEmpty)const Padding(padding:EdgeInsets.all(18),child:Text('No saved playback position yet.')),
    ...recent.map(_resumeTile),
+  ]));
+ Widget _saved()=>RefreshIndicator(onRefresh:_refreshSaved,
+  child:ListView(padding:const EdgeInsets.all(12),children:[
+   const Padding(padding:EdgeInsets.all(8),child:Text('My Saved Titles',
+    style:TextStyle(fontSize:22,fontWeight:FontWeight.w700))),
+   const Padding(padding:EdgeInsets.fromLTRB(8,0,8,12),
+    child:Text('Synced read-only from your MovieBox Web watchlist. Save changes on the website for now.')),
+   if(loadingSaved)const LinearProgressIndicator(),
+   if(savedTitles.isEmpty)const Padding(padding:EdgeInsets.all(18),
+    child:Text('No saved movies yet. Sign in and sync the same account on MovieBox Web.')),
+   ...savedTitles.map(_titleTile),
   ]));
 }
 class Poster extends StatelessWidget{
