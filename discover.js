@@ -122,7 +122,7 @@ async function search(q,targetPage=1){
  }catch(e){if(e.name==="AbortError"||call!==seq)return;results=[];$("#results").innerHTML='<div class="discover-message">Search failed: '+esc(e.message)+'. Retry shortly if Render is starting up.</div>';status("MovieBox API could not complete the search.");$("#pager").hidden=true;}
 }
 function findItem(id){return results.find(x=>key(x)===id)||saved[id]||suggestedItems.get(id)}
-async const DETAILS_CACHE_TTL=6*60*60*1000;
+const DETAILS_CACHE_TTL=6*60*60*1000;
 const DETAILS_CACHE_KEY="moviebox-details-cache-v1";
 let detailSequence=0;
 let pendingEpisodeSelection=null;
