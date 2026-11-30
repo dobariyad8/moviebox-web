@@ -122,3 +122,9 @@
 .detail-related-list img,.detail-related-list button>span:first-child{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px}
 .detail-related-list button>span:last-child{line-height:1.35;overflow-wrap:anywhere}
 @media(max-width:550px){.detail-layout{grid-template-columns:105px minmax(0,1fr);gap:13px}.detail-info p{font-size:12px}.detail-layout img{max-width:none}.detail-episode{align-items:flex-start}.detail-episode button{min-height:38px}.detail-primary-actions{gap:7px}}
+
+/* Phase 3 verification: visible progress sync state */
+.progress-sync-status{font-size:12px;line-height:1.5;padding:10px 12px;border:1px solid #474569;background:#20243b;border-radius:10px;color:#cdd4e7;margin:10px 0}
+.progress-sync-status[hidden]{display:none!important}
+.progress-sync-status[data-state="saved"]{border-color:#356e5e;color:#a8ead4}
+.progress-sync-status[data-state="error"],.progress-sync-status[data-state="sign-in"]{border-color:#915a5a;color:#ffcece}
