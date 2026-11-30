@@ -103,7 +103,7 @@ function render(){
  else if(results.length)status(items.length+" matching title"+(items.length===1?"":"s")+" · Page "+page);
  else if(!lastQuery)status("Enter a title above to search the MovieBox provider.");
  const currentProvider=$("#provider").value;
- $("#results").innerHTML=items.map(x=>'<article class="discover-card"><div class="discover-poster">'+(x.image?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(x.image)+'" alt="Poster for '+esc(x.title)+'">':"▶")+'</div><div class="discover-card-body"><h3>'+esc(x.title)+'</h3><p>'+esc(x.type)+' · '+esc(x.year)+'</p><div class="discover-card-actions"><button data-detail="'+esc(key(x))+'">Details</button><button class="'+(saved[key(x)]?"saved":"")+'" data-save="'+esc(key(x))+'">'+(saved[key(x)]?"♥ Saved":"♡ Save")+'</button></div></div></article>').join("")||'<div class="discover-message">'+(showSaved?"No saved titles yet.":"No matching titles to display.")+'</div>';
+ $("#results").innerHTML=items.map(x=>'<article class="discover-card"><div class="discover-poster">'+(x.image?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+esc(x.image)+'" alt="Poster for '+esc(x.title)+'">':"▶")+'</div><div class="discover-card-body"><h3>'+esc(x.title)+'</h3><p>'+esc(x.type)+' · '+esc(x.year)+'</p><div class="discover-card-actions"><button data-detail="'+esc(key(x))+'">Details</button><button class="'+(saved[key(x)]?"saved":"")+'" data-save="'+esc(key(x))+'">'+(saved[key(x)]?"♥ Saved":"♡ Save")+'</button></div></div></article>').join("")||'<div class="discover-message">'+(showSaved?"No saved titles yet.":"No matching titles to display.")+'</div>';
  $("#pager").hidden=showSaved||!lastQuery;
  $("#page-number").textContent="Page "+page;
  $("#prev-page").disabled=page<=1;
@@ -129,6 +129,17 @@ async function requestJSON(path, signal){
   signal?.removeEventListener("abort",abort);
  }
 }
+// Reopening the same search/page should not repeatedly wake a sleeping backend.
+const SEARCH_CACHE_TTL=2*60*1000;
+const searchCache=new Map();
+function searchCacheKey(q,provider,page){
+ return provider+"|"+page+"|"+q.toLocaleLowerCase();
+}
+function rememberSearch(k,raw){
+ searchCache.delete(k);
+ searchCache.set(k,{savedAt:Date.now(),items:raw});
+ while(searchCache.size>16)searchCache.delete(searchCache.keys().next().value);
+}
 async function search(q,targetPage=1){
  q=q.trim();if(q.length<2){clearSearchResults();return;}
  if(request)request.abort();
@@ -138,12 +149,23 @@ async function search(q,targetPage=1){
  lastQuery=q;page=targetPage;results=[];lastCount=0;
  showResultSection(true);
  $("#results-title").textContent="MovieBox search results";
+ const provider=$("#provider").value;
+ const cacheKey=searchCacheKey(q,provider,page);
+ const cached=searchCache.get(cacheKey);
+ if(cached&&Date.now()-cached.savedAt<SEARCH_CACHE_TTL){
+  results=cached.items.map(normalize).filter(x=>x.id);
+  lastCount=cached.items.length;
+  render();
+  status(results.length+" matching titles · Loaded from recent search");
+  return;
+ }
  $("#results").innerHTML='<div class="discover-message">Searching MovieBox provider…</div>';
  $("#pager").hidden=true;status("Contacting the Rust backend…");
  try{
-  const data=await requestJSON("/api/search?provider="+encodeURIComponent($("#provider").value)+"&query="+encodeURIComponent(q)+"&page="+page,signal);
+  const data=await requestJSON("/api/search?provider="+encodeURIComponent(provider)+"&query="+encodeURIComponent(q)+"&page="+page,signal);
   if(call!==seq)return;
   const raw=Array.isArray(data.items)?data.items:[];
+  rememberSearch(cacheKey,raw);
   results=raw.map(normalize).filter(x=>x.id);
   lastCount=raw.length;
   render();
@@ -356,7 +378,7 @@ function renderRecommendationSection(category,items,busy=false){
   const image=document.createElement("div");image.className="explore-reco-art";
   if(item.image){
    const poster=document.createElement("img");poster.src=item.image;poster.alt="";
-   poster.loading="lazy";poster.referrerPolicy="no-referrer";image.appendChild(poster);
+   poster.loading="lazy";poster.decoding="async";poster.referrerPolicy="no-referrer";image.appendChild(poster);
   }else image.textContent=item.type==="TV Show"?"▤":"▶";
   const body=document.createElement("div");body.className="explore-reco-card-body";
   const label=document.createElement("p");label.className="explore-reco-label";
