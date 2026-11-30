@@ -36,6 +36,10 @@ let saved={};try{const v=JSON.parse(localStorage.getItem(STORE)||"{}");saved=v&&
 let results=[],showSaved=false,seq=0,page=1,lastQuery="",request=null,lastCount=0;
 let selectedTitle=null,selectedDetails=null,selectedUrl="",sourceAbort=null,playerHls=null,playerSource=null;
 const suggestedItems=new Map();
+const QUALITY_PREF_KEY="moviebox-quality-preference-v1";
+let preferredQuality="";
+try{preferredQuality=localStorage.getItem(QUALITY_PREF_KEY)||""}catch{}
+
 const normalize=x=>({id:String(x.id?.value||""),provider:String(x.id?.provider||"moviebox"),title:String(x.title||"Untitled"),year:String(x.year||"—"),type:x.media_type==="series"?"TV Show":"Movie",image:validImage(x.poster_url),description:String(x.description||""),seasons:Array.isArray(x.seasons)?x.seasons:[],genres:Array.isArray(x.genres)?x.genres:[],rating:x.imdb_rating||"",duration:x.duration||""});
 const key=x=>x.provider+":"+x.id;
 function save(){try{localStorage.setItem(STORE,JSON.stringify(saved));window.dispatchEvent(new Event("moviebox:changed"))}catch{alert("Cannot save: browser storage is full.")}count();}
@@ -564,6 +568,7 @@ function sourceScore(source){
  if(/(?:^|[^a-z])(?:h264|avc)(?:[^a-z]|$)/i.test(source.codec))score+=35;
  if(isHlsStream(source.url))score+=10;
  // 720p is an efficient default on phones; users can select higher quality.
+ if(preferredQuality&&source.quality.toLowerCase()===preferredQuality.toLowerCase())score+=40;
  if(source.quality.match(/720p/i))score+=18;
  else if(source.quality.match(/1080p/i))score+=12;
  else if(source.quality.match(/480p/i))score+=8;
@@ -606,7 +611,7 @@ function releaseRows(releases){
   info.append(title,sub);card.appendChild(info);
   const btn=document.createElement("button");btn.type="button";btn.textContent="Select";
   const capabilities={direct,needsHeaders,browserReady:source.browserReady};
-  btn.addEventListener("click",()=>chooseStream(url,card,capabilities));
+  btn.addEventListener("click",()=>chooseStream(url,card,capabilities,source.quality));
   card.appendChild(btn);dest.appendChild(card);
   if(!recommended&&sourceScore(source)>0)recommended={url,card,capabilities};
  });
@@ -618,7 +623,8 @@ function releaseRows(releases){
  }
  return {available:sources.length,browserReady,recommended:Boolean(recommended)};
 }
-function chooseStream(url,card,capabilities){
+function chooseStream(url,card,capabilities,userQuality){
+ if(userQuality){preferredQuality=userQuality;try{localStorage.setItem(QUALITY_PREF_KEY,userQuality)}catch{}}
  if(!validStream(url))return;
  selectedUrl=url;
  document.querySelectorAll(".source-row").forEach(x=>x.classList.remove("chosen"));
