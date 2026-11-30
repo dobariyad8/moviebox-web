@@ -29,6 +29,7 @@ jobs:
       - run: node --check pwa.js
       - run: node --check account.js
       - run: node --check cloud-sync.js
+      - run: node --check watch-progress.js
       - run: node --check sync-status.js
       - run: node --check mobile-nav.js
       - run: node --test tests/cloud-sync.test.cjs
@@ -38,3 +39,4 @@ jobs:
       - run: node --test tests/account-source-auth.test.cjs
       - run: node --test tests/player-reliability.test.cjs
       - run: node --test tests/recent-feed.test.cjs
+      - run: node --test tests/watch-progress.test.cjs
