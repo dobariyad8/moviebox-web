@@ -72,7 +72,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
    if(mounted)setState(()=>notice='Watch position synced');
   }catch(_){
    if(mounted)setState(()=>notice='Progress did not sync. Verify your account.');
-  }finally{saving=false}
+  }finally{saving=false;}
  }
  @override void didChangeAppLifecycleState(AppLifecycleState state){
   if(state==AppLifecycleState.paused||state==AppLifecycleState.inactive){
@@ -166,7 +166,7 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       Text(notice,style:Theme.of(context).textTheme.bodySmall),
       const SizedBox(height:8),
       const Text('Some providers block or expire streams. VLC supports more formats than a browser, but it cannot bypass missing access rights or DRM.'),
-     ]))),
+     ])),
    ])),
   );
  }
