@@ -89,3 +89,5 @@
 .explore-results-section[hidden]{display:none!important}
 .explore-results-section .discover-heading{margin-bottom:18px}
 @media(max-width:700px){.explore-results-section{margin-bottom:30px;scroll-margin-top:65px}}
+
+.source-row.recommended{border-color:#9575e8;background:#25213b}.source-recommended{display:inline-block;margin-left:5px;padding:3px 7px;background:#7352bb44;border:1px solid #9474d4;color:#ddccff;border-radius:7px;font-size:10px;font-weight:650;vertical-align:middle}
