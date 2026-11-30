@@ -210,7 +210,7 @@ function renderRecommendationSection(category,items,busy=false){
   }else image.textContent=item.type==="TV Show"?"▤":"▶";
   const body=document.createElement("div");body.className="explore-reco-card-body";
   const label=document.createElement("p");label.className="explore-reco-label";
-  label.textContent=item.type+" · "+(item.year==="—"?"MovieBox catalog":item.year);
+  label.textContent=item.type+" · "+(item.releaseDate?"Released "+item.releaseDate:(item.year==="—"?"MovieBox catalog":item.year+" catalog"));
   const title=document.createElement("h4");title.textContent=item.title;
   const controls=document.createElement("div");controls.className="explore-reco-actions";
   const watch=document.createElement("button");watch.type="button";watch.className="explore-reco-watch";
@@ -240,7 +240,8 @@ async function findRecommendation(candidate,category,generation){
   try{
    const data=await requestJSON("/api/search?provider=moviebox&query="+encodeURIComponent(candidate.title)+"&page=1",controller.signal);
    const list=Array.isArray(data.items)?data.items.map(normalize):[];
-   return list.find(item=>candidateMatch(item,candidate,category))||null;
+   const match=list.find(item=>candidateMatch(item,candidate,category));
+   return match?{...match,releaseDate:candidate.release_date||null,discoverySource:candidate.source||"metadata"}:null;
   }finally{clearTimeout(timer);recommendationControllers.delete(controller)}
  });
 }
