@@ -31,6 +31,7 @@ impl RecentFeed {
  pub fn new()->Self{
   let client=reqwest::Client::builder()
    .timeout(Duration::from_secs(12))
+   .user_agent("MovieBoxWeb/0.1 (non-commercial title release metadata)")
    .build().expect("Recent feed HTTP client");
   Self{client,cache:Arc::new(Mutex::new(HashMap::new())),
    tmdb:env::var("TMDB_READ_ACCESS_TOKEN").ok().filter(|s|s.len()>20)}
@@ -83,7 +84,7 @@ impl RecentFeed {
     .or_else(||item["year"].as_str().and_then(|s|s.get(0..4)))
     .and_then(|s|s.parse::<i32>().ok());
    let Some(year)=release_year else{continue};
-   if year<today.year()-1||year>today.year(){continue}
+   if year!=today.year(){continue}
    let country=item["country"].as_str().unwrap_or("").to_ascii_lowercase();
    let language=item["language"].as_str().unwrap_or("").to_ascii_lowercase();
    let indian=country.contains("india")||country=="in"||["hindi","tamil","telugu","malayalam","kannada"].contains(&language.as_str());
@@ -121,7 +122,7 @@ impl RecentFeed {
     let title=show["name"].as_str().unwrap_or("").trim();
     let started=show["premiered"].as_str().and_then(|x|NaiveDate::parse_from_str(x,"%Y-%m-%d").ok());
     let Some(first_air)=started else{continue};
-    if title.len()<2||first_air>today||first_air<today-chrono::Duration::days(365){continue}
+    if title.len()<2||first_air>today||first_air<today-chrono::Duration::days(180){continue}
     let show_country=show["webChannel"]["country"]["code"].as_str()
       .or_else(||show["network"]["country"]["code"].as_str()).unwrap_or("");
     let language=show["language"].as_str().unwrap_or("");
