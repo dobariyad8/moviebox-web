@@ -83,3 +83,9 @@
  .explore-reco-art{aspect-ratio:16/10}
  .explore-reco-loading,.explore-reco-empty{min-width:min(80vw,310px)}
 }
+
+/* Search appears first only after an explicit query or watchlist selection. */
+.explore-results-section{margin:0 0 38px;scroll-margin-top:80px}
+.explore-results-section[hidden]{display:none!important}
+.explore-results-section .discover-heading{margin-bottom:18px}
+@media(max-width:700px){.explore-results-section{margin-bottom:30px;scroll-margin-top:65px}}
