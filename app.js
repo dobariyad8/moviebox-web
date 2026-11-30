@@ -3,13 +3,13 @@
 const KEY="moviebox-web-data-v1";
 const progressModule=import("./watch-progress.js");
 let progressRenderId=0;
-async function fillContinueWatching(){
+async function fillContinueWatching(force=false){
  const target=document.querySelector("#moviebox-resume-shelf");
  if(!target)return;
  const call=++progressRenderId;
  try{
   const {listProgress}=await progressModule;
-  const rows=(await listProgress()).filter(x=>!x.completed&&Number(x.position_seconds)>=15
+  const rows=(await listProgress(force)).filter(x=>!x.completed&&Number(x.position_seconds)>=15
    &&(!Number(x.duration_seconds)||Number(x.duration_seconds)-Number(x.position_seconds)>15))
    .sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,8);
   if(call!==progressRenderId||!target.isConnected)return;
@@ -36,6 +36,8 @@ async function fillContinueWatching(){
  }
 }
 window.addEventListener("moviebox:progress-updated",()=>{if(document.querySelector("#moviebox-resume-shelf"))fillContinueWatching()});
+window.addEventListener("focus",()=>{if(document.querySelector("#moviebox-resume-shelf"))fillContinueWatching(true)});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.querySelector("#moviebox-resume-shelf"))fillContinueWatching(true)});
 
 const emptyData=()=>({items:[],favorites:[],history:[]});
 let data;
