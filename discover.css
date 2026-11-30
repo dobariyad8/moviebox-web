@@ -91,3 +91,8 @@
 @media(max-width:700px){.explore-results-section{margin-bottom:30px;scroll-margin-top:65px}}
 
 .source-row.recommended{border-color:#9575e8;background:#25213b}.source-recommended{display:inline-block;margin-left:5px;padding:3px 7px;background:#7352bb44;border:1px solid #9474d4;color:#ddccff;border-radius:7px;font-size:10px;font-weight:650;vertical-align:middle}
+
+/* Continue Watching panel inside browser player */
+.resume-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border:1px solid #554879;background:#26213b;padding:11px 14px;border-radius:11px;color:#ddcfff;font-size:12px;margin-top:10px}
+.resume-notice[hidden]{display:none!important}
+.resume-notice button{padding:8px 11px;border:1px solid #9d80e1;border-radius:8px;background:#46356e;color:#fff;font-weight:700;font-size:11px}
