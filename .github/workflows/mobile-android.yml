@@ -23,7 +23,7 @@ jobs:
           cache: true
       - name: Create Android project from checked-in Flutter source
         working-directory: mobile
-        run: flutter create --platforms=android --project-name=moviebox_mobile --org=com.moviebox.private .
+        run: flutter create --platforms=android --project-name=moviebox_mobile --org=com.moviebox.personal .
       - name: Configure Android network playback
         working-directory: mobile
         run: python3 tool/configure_android.py
@@ -33,6 +33,9 @@ jobs:
       - name: Remove generated template test
         working-directory: mobile
         run: rm -f test/widget_test.dart
+      - name: Test catalog and source parsing
+        working-directory: mobile
+        run: flutter test
       - name: Check Flutter app
         working-directory: mobile
         run: flutter analyze
