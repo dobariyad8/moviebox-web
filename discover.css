@@ -96,3 +96,29 @@
 .resume-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border:1px solid #554879;background:#26213b;padding:11px 14px;border-radius:11px;color:#ddcfff;font-size:12px;margin-top:10px}
 .resume-notice[hidden]{display:none!important}
 .resume-notice button{padding:8px 11px;border:1px solid #9d80e1;border-radius:8px;background:#46356e;color:#fff;font-weight:700;font-size:11px}
+
+
+/* Phase 4: enhanced existing Details view, responsive and mobile-first */
+#detail{max-width:760px;width:calc(100% - 24px);max-height:92dvh;padding:clamp(15px,3vw,24px)}
+.detail-layout{grid-template-columns:minmax(120px,175px) minmax(0,1fr);gap:20px}
+.detail-poster img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:11px}
+.detail-image-fallback{aspect-ratio:2/3;display:grid;place-items:center;background:linear-gradient(135deg,#403265,#141b30);border-radius:11px}
+.detail-info{min-width:0}.detail-info p{line-height:1.7}
+.detail-tags{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.detail-tags span{border:1px solid #4b4267;color:#d9caff;background:#242039;padding:5px 9px;border-radius:20px;font-size:11px}
+.detail-muted{font-size:12px;color:#a9b1c7;line-height:1.55}
+.detail-primary-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:15px 0}
+.detail-primary-actions button,.detail-trailer{border:1px solid #625286;padding:10px 13px;color:#efe8ff;background:#2b2541;border-radius:9px;font-size:12px;font-weight:700;text-decoration:none}
+.detail-primary-actions .discover-button{background:#8666ee;color:white;border:0}
+.detail-episodes,.detail-related{margin-top:25px;border-top:1px solid #34364d;padding-top:16px}
+.detail-episodes h3,.detail-related h3{font-size:16px;margin:0 0 12px}
+.detail-seasons details{border:1px solid #36384f;border-radius:11px;margin:8px 0;background:#1b2133;overflow:hidden}
+.detail-seasons summary{cursor:pointer;padding:14px;font-size:13px;color:#e7deff;font-weight:700}
+.detail-episode-list{padding:0 12px 12px}
+.detail-episode{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #30364b;font-size:12px;color:#cdd1df}
+.detail-episode button{border:1px solid #7360a0;background:#342a56;color:#eee6ff;border-radius:9px;padding:9px 13px;white-space:nowrap;font-weight:700}
+.detail-related-list{display:flex;gap:11px;overflow-x:auto;padding-bottom:8px}
+.detail-related-list button{width:106px;flex:none;display:flex;flex-direction:column;gap:8px;text-align:left;background:#20263a;border:1px solid #39405b;border-radius:10px;color:white;padding:7px;cursor:pointer;font-size:11px}
+.detail-related-list img,.detail-related-list button>span:first-child{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px}
+.detail-related-list button>span:last-child{line-height:1.35;overflow-wrap:anywhere}
+@media(max-width:550px){.detail-layout{grid-template-columns:105px minmax(0,1fr);gap:13px}.detail-info p{font-size:12px}.detail-layout img{max-width:none}.detail-episode{align-items:flex-start}.detail-episode button{min-height:38px}.detail-primary-actions{gap:7px}}
