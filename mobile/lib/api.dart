@@ -52,6 +52,27 @@ class MovieBoxApi {
     },secure:true);
     return StreamChoice.fromReleases(result['releases']);
   }
+  Future<List<MovieTitle>> savedTitles()async{
+    final user=db.auth.currentUser;if(user==null)return [];
+    final backup=await db.from('moviebox_user_backup')
+      .select('snapshot').eq('user_id',user.id).maybeSingle();
+    final snapshot=backup?['snapshot'];
+    if(snapshot is! Map)return [];
+    final raw=snapshot['movieWatchlist'];
+    if(raw is! Map)return [];
+    final titles=<MovieTitle>[];
+    for(final entry in raw.values){
+      if(entry is! Map)continue;
+      final x=Map<String,dynamic>.from(entry);
+      final id=x['id'],name=x['title'];
+      if(id is! String||id.isEmpty||name is! String||name.isEmpty)continue;
+      titles.add(MovieTitle(id:id,provider:'${x['provider']??'moviebox'}',
+       title:name,kind:x['type']=='TV Show'?'series':'movie',
+       poster:'${x['image']??''}',year:'${x['year']??''}',
+       description:'${x['description']??''}'));
+    }
+    return titles;
+  }
   Future<List<ResumeEntry>> continueWatching()async{
     final user=db.auth.currentUser;if(user==null)return [];
     final rows=await db.from('moviebox_watch_progress')
