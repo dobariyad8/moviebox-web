@@ -177,6 +177,10 @@ impl RecentFeed {
  }
 }
 pub async fn recent(State(feed):State<RecentFeed>,Query(query):Query<RecentQuery>)->Response{
+ // Operator switch for incremental release-feed rollout on Render.
+ if env::var("RECENT_FEED_ENABLED").map(|v|v.eq_ignore_ascii_case("false")).unwrap_or(false){
+  return error(StatusCode::SERVICE_UNAVAILABLE,"The recent-release feed is disabled by the server operator")
+ }
  if !["hollywood","bollywood","indian-series","series"].contains(&query.category.as_str()){
   return error(StatusCode::BAD_REQUEST,"Unknown release category")
  }
