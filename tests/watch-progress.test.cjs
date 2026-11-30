@@ -36,7 +36,7 @@ test("watch player includes restart control and exact episode resume",()=>{
 });
 test("home page shows cross-device resume cards without storing stream URLs",()=>{
  assert.match(home,/id="moviebox-resume-shelf"/);
- assert.match(home,/listProgress\(\)/);
+ assert.match(home,/listProgress\(force\)/);
  assert.match(home,/discover\.html\?progress=/);
  assert.match(home,/encodeURIComponent\(p\.season\)/);
  assert.match(home,/encodeURIComponent\(p\.episode\)/);
