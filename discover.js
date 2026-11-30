@@ -36,6 +36,27 @@ let saved={};try{const v=JSON.parse(localStorage.getItem(STORE)||"{}");saved=v&&
 let results=[],showSaved=false,seq=0,page=1,lastQuery="",request=null,lastCount=0;
 let selectedTitle=null,selectedDetails=null,selectedUrl="",sourceAbort=null,playerHls=null,playerSource=null;
 const suggestedItems=new Map();
+const progressReady=import("./watch-progress.js");
+let progressTracker=null,activePlaybackMedia=null;
+function currentPlaybackMedia(){
+ if(!selectedTitle)return null;
+ const isSeries=selectedTitle.type==="TV Show";
+ return {provider:selectedTitle.provider,media_id:selectedTitle.id,title:selectedTitle.title,
+  poster_url:selectedTitle.image||selectedDetails?.poster_url||null,
+  media_type:isSeries?"series":"movie",
+  season:isSeries?Number($("#watch-season")?.value||1):0,
+  episode:isSeries?Number($("#watch-episode")?.value||1):0};
+}
+progressReady.then(mod=>{
+ progressTracker=mod.createPlaybackTracker($("#watch-video"),()=>activePlaybackMedia,setWatchStatus);
+}).catch(()=>{});
+function resumeMessage(saved){
+ const container=$("#resume-notice");
+ if(!saved){container.hidden=true;return}
+ const seconds=Number(saved.position_seconds||0);
+ $("#resume-position").textContent=Math.floor(seconds/60)+"m "+Math.floor(seconds%60)+"s";
+ container.hidden=false;
+}
 const QUALITY_PREF_KEY="moviebox-quality-preference-v1";
 let preferredQuality="";
 try{preferredQuality=localStorage.getItem(QUALITY_PREF_KEY)||""}catch{}
@@ -367,7 +388,10 @@ function browserCompatibleURL(url){
 function setWatchStatus(msg){$("#watch-status").textContent=msg}
 let playbackAttempt=0;
 function haltVideo(){
+ if(progressTracker)progressTracker.saveNow();
  playbackAttempt++;
+ if(progressTracker)progressTracker.cancelResume();
+ activePlaybackMedia=null;
  const v=$("#watch-video");v.pause();
  if(playerHls){playerHls.destroy();playerHls=null}
  v.removeAttribute("src");v.load();v.hidden=true;
@@ -434,6 +458,8 @@ async function playInBrowser(){
  }
  const chosenURL=selectedUrl,video=$("#watch-video");
  haltVideo();
+ activePlaybackMedia=currentPlaybackMedia();
+ resumeMessage(null);
  const attempt=playbackAttempt;
  video.hidden=false;
  $("#watch-fullscreen").disabled=false;
@@ -442,6 +468,12 @@ async function playInBrowser(){
  try{
   const playbackURL=await browserPlaybackURL(chosenURL,source);
   if(attempt!==playbackAttempt||!$("#watch-dialog").open)return;
+  // Restore the movie/episode timestamp only when native seeking is supported.
+  const tracker=progressTracker||(await progressReady).createPlaybackTracker(video,()=>activePlaybackMedia,setWatchStatus);
+  if(!progressTracker)progressTracker=tracker;
+  const resume=await tracker.prepareResume(activePlaybackMedia);
+  if(attempt!==playbackAttempt||!$("#watch-dialog").open)return;
+  resumeMessage(resume);
   if(isHlsStream(playbackURL)&&window.Hls?.isSupported()){
    playerHls=new window.Hls({enableWorker:true,maxBufferLength:35});
    playerHls.on(window.Hls.Events.ERROR,(_,event)=>{
@@ -559,6 +591,7 @@ function openWatch(autoFind=false){
   refresh();
  }
  setWatchStatus("Your MovieBox account authorizes source lookup automatically. No separate token required.");
+ resumeMessage(null);
  $("#watch-dialog").showModal();
  if(autoFind)queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
 }
@@ -720,6 +753,13 @@ $("#watch-video").addEventListener("error",()=>{
  if(!selectedUrl||$("#watch-video").hidden)return;
  const info=movieLinkInfo(selectedUrl);
  setWatchStatus(info.expired?"This signed movie link appears expired. Choose Find sources for a fresh one.":info.hevc?"The H.265/HEVC video could not load. Try a different codec or source.":"Video failed to load. The source may be expired, blocked by its host, or incompatible with your browser. Select another source.");
+});
+$("#resume-restart").addEventListener("click",()=>{
+ progressTracker?.cancelResume();
+ const video=$("#watch-video");
+ try{if(video.readyState>=1)video.currentTime=0}catch{}
+ resumeMessage(null);
+ setWatchStatus("Playing from the beginning on this device.");
 });
 $("#watch-video").addEventListener("playing",()=>{
  if(selectedUrl)setWatchStatus("Playing inside MovieBox. Use fullscreen or seek with the video controls.");
