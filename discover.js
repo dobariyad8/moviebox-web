@@ -261,10 +261,12 @@ async function loadRecommendationCategory(category,generation,force=false){
    const msg=document.createElement("p");msg.className="explore-reco-empty";
    const message=String(error?.message||"");
    msg.textContent=/(?:404|not found)/i.test(message)?
-    "The recent-release feed isn't available on the backend yet. Retry once the backend deploy is live.":
+    "New-release suggestions are being updated. Movie search above is still available.":
+    /(?:no release metadata|tmdb_read_access_token|no recent titles)/i.test(message)?
+    "No recent titles could be confirmed in this category yet. Try Refresh later or search for a specific title above.":
     /(?:abort|timeout|network|failed to fetch)/i.test(message)?
-    "The release feed couldn't connect. The movie catalog may be starting up or temporarily offline. Try Refresh shortly.":
-    "The release feed returned an error: "+(message.slice(0,150)||"unavailable")+". Try Refresh shortly.";
+    "The release feed couldn't connect. Try Refresh shortly.":
+    "New releases are temporarily unavailable for this category. Please try Refresh later.";
    area.appendChild(msg);
   }
   return;
