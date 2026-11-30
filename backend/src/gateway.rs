@@ -13,7 +13,7 @@ pub struct Gateway {
     pub allow: Arc<HashSet<String>>,
     sessions: Arc<Mutex<HashMap<String,Lease>>>,
     traffic: Arc<Semaphore>,
-    pub bearer: Option<String>,
+    pub verifier:crate::auth::SessionVerifier,
 }
 #[derive(Clone)]
 struct Lease { url: String, expires: Instant }
@@ -50,12 +50,12 @@ fn public_address(ip:IpAddr)->bool {
     }
 }
 impl Gateway {
-    pub fn new(bearer:Option<String>)->Self {
+    pub fn new(verifier:crate::auth::SessionVerifier)->Self {
         let allow=env::var("MEDIA_PROXY_ALLOWED_HOSTS").unwrap_or_default()
             .split(',').map(|s|s.trim().to_ascii_lowercase())
             .filter(|s|valid_dns_name(s)).collect();
         Self {allow:Arc::new(allow),sessions:Arc::new(Mutex::new(HashMap::new())),
-            traffic:Arc::new(Semaphore::new(10)),bearer}
+            traffic:Arc::new(Semaphore::new(10)),verifier}
     }
     fn parse_url(&self,input:&str)->Result<reqwest::Url,Response> {
         if self.allow.is_empty(){return Err(error(StatusCode::SERVICE_UNAVAILABLE,"Approved media hosts are not configured"))}
@@ -92,9 +92,8 @@ impl Gateway {
 }
 
 pub async fn prepare(State(g):State<Gateway>,headers:HeaderMap,Json(body):Json<Prepare>)->Response {
-    let auth=headers.get(header::AUTHORIZATION).and_then(|h|h.to_str().ok()).and_then(|s|s.strip_prefix("Bearer "));
-    if g.bearer.as_deref().is_none()||auth!=g.bearer.as_deref(){
-        return error(StatusCode::UNAUTHORIZED,"A valid private API token is required")
+    if let Err(e)=g.verifier.verify(&headers).await{
+        return error(e.status(),e.message())
     }
     if !body.direct_file||body.needs_headers {
         return error(StatusCode::UNPROCESSABLE_ENTITY,"Only direct, header-free media files can be bridged")
