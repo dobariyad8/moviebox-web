@@ -2,8 +2,14 @@
 "use strict";
 const API="https://moviebox-web-api.onrender.com";
 const STORE="moviebox-rust-watchlist-v1";
-const TOKEN_STORE="moviebox-private-api-token-v1";
-let sessionToken="";
+// Legacy manual access tokens are never used. Supabase manages session rotation.
+try{localStorage.removeItem("moviebox-private-api-token-v1")}catch{}
+async function accountAccessToken(){
+ const {client}=await import("./cloud-sync.js");
+ const {data,error}=await client.auth.getSession();
+ if(error||!data?.session?.access_token)throw Error("Please sign in to MovieBox first (Account tab).");
+ return data.session.access_token;
+}
 const $=s=>document.querySelector(s);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clean=x=>String(x||"").replace(/<[^>]*>/g,"").trim();
@@ -353,8 +359,7 @@ function browserCanTry(url,capabilities){
 async function browserPlaybackURL(url,capabilities){
  if(browserCompatibleURL(url))return url;
  if(!browserCanTry(url,capabilities))throw Error("This source cannot use the in-app player.");
- const token=$("#watch-token").value.trim()||sessionToken;
- if(token.length<24)throw Error("Enter your private API token to authorize HTTP playback.");
+ const token=await accountAccessToken();
  const response=await fetch(API+"/api/playback/prepare",{
   method:"POST",
   headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer "+token},
@@ -409,27 +414,7 @@ async function movieFullscreen(){
 }
 function watchClose(){
  if(sourceAbort)sourceAbort.abort();sourceAbort=null;clearStream();
- $("#watch-token").value="";
  $("#watch-dialog").close();
-}
-function getSavedToken(){
- try{return localStorage.getItem(TOKEN_STORE)||""}catch{return ""}
-}
-function removeSavedToken(){
- try{localStorage.removeItem(TOKEN_STORE)}catch{}
-}
-function keepToken(token){
- sessionToken=token;
- if($("#watch-remember").checked){
-  try{localStorage.setItem(TOKEN_STORE,token)}
-  catch{setWatchStatus("Could not save token on this device; it will work for this page session only.")}
- }else{removeSavedToken()}
-}
-function forgetToken(){
- sessionToken="";removeSavedToken();
- $("#watch-token").value="";
- $("#watch-remember").checked=false;
- setWatchStatus("Saved token forgotten. Enter your token again to load sources.");
 }
 function openWatch(autoFind=false){
  if(!selectedTitle)return;
@@ -493,14 +478,9 @@ function openWatch(autoFind=false){
   $("#watch-episode-selectors").append(ls,le);
   refresh();
  }
- const remembered=getSavedToken();
- $("#watch-token").value=remembered||sessionToken;
- $("#watch-remember").checked=!!remembered || !sessionToken;
- setWatchStatus(remembered?"Saved access token loaded from this device. Select Find sources.":"Enter the private API token once, then select Find sources.");
+ setWatchStatus("Your MovieBox account authorizes source lookup automatically. No separate token required.");
  $("#watch-dialog").showModal();
- if(autoFind&&$("#watch-token").value.trim().length>=24){
-  queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
- }
+ if(autoFind)queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
 }
 function releaseRows(releases){
  const dest=$("#watch-sources");dest.replaceChildren();
@@ -559,8 +539,7 @@ function chooseStream(url,card,capabilities){
 }
 async function loadSources(){
  if(!selectedTitle)return;
- const token=$("#watch-token").value.trim();
- if(token.length<24){setWatchStatus("Enter the same private token configured as STREAM_ACCESS_TOKEN on Render (at least 24 characters).");return}
+
  if(sourceAbort)sourceAbort.abort();
  sourceAbort=new AbortController();
  const b=$("#load-sources");b.disabled=true;clearStream();
@@ -572,11 +551,11 @@ async function loadSources(){
  try{
   const audioId=$("#watch-audio")?.value||selectedTitle.id;
   const path="/api/streams?provider="+encodeURIComponent(selectedTitle.provider)+"&id="+encodeURIComponent(audioId)+"&season="+encodeURIComponent(season)+"&episode="+encodeURIComponent(episode);
+  const token=await accountAccessToken();
   const response=await fetch(API+path,{headers:{"Accept":"application/json","Authorization":"Bearer "+token},signal:sourceAbort.signal});
   const payload=await response.json().catch(()=>({}));
-  if(response.status===401){forgetToken();throw new Error("Saved access was rejected. Check or update STREAM_ACCESS_TOKEN in Render, then enter it again.");}
+  if(response.status===401)throw new Error("Your login session has expired. Open Account & Sync and sign in again.");
   if(!response.ok)throw new Error(payload.error?.message||"API error "+response.status);
-  keepToken(token);
   const releases=Array.isArray(payload.releases)?payload.releases:[];
   const ready=releaseRows(releases);
   setWatchStatus(releases.length?releases.length+" release(s) returned. "+ready.available+" selectable network source(s), including "+ready.browserReady+" potential browser-compatible source(s).":"No releases returned for this title/episode.");
@@ -617,11 +596,6 @@ function openWatchVLC(){
 }
 $("#detail-content").addEventListener("click",e=>{if(e.target.closest("#watch-now"))openWatch()});
 $("#watch-close").addEventListener("click",watchClose);
-$("#watch-forget").addEventListener("click",forgetToken);
-$("#watch-remember").addEventListener("change",()=>{
- if(!$("#watch-remember").checked)removeSavedToken();
- else if(sessionToken.length>=24){try{localStorage.setItem(TOKEN_STORE,sessionToken)}catch{}}
-});
 $("#watch-dialog").addEventListener("cancel",e=>{e.preventDefault();watchClose()});
 $("#load-sources").addEventListener("click",loadSources);
 $("#watch-copy").addEventListener("click",copyWatchURL);
