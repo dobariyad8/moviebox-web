@@ -21,12 +21,21 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Diagnose Flutter and Android SDK
+        run: flutter doctor -v
       - name: Create Android project from checked-in Flutter source
         working-directory: mobile
-        run: flutter create --platforms=android --project-name=moviebox_mobile --org=com.moviebox.personal .
+        run: flutter create --no-pub --platforms=android --project-name=moviebox_mobile --org=com.moviebox.personal .
       - name: Configure Android network playback
         working-directory: mobile
         run: python3 tool/configure_android.py
+      - name: Show Android SDK and project structure
+        working-directory: mobile
+        run: |
+          echo "Flutter application files:"
+          ls -la lib android/app/src/main
+          echo "Manifest configuration:"
+          grep -n -E 'INTERNET|usesCleartextTraffic|application' android/app/src/main/AndroidManifest.xml || true
       - name: Install Flutter packages
         working-directory: mobile
         run: flutter pub get
