@@ -37,6 +37,21 @@ let results=[],showSaved=false,seq=0,page=1,lastQuery="",request=null,lastCount=
 let selectedTitle=null,selectedDetails=null,selectedUrl="",sourceAbort=null,playerHls=null,playerSource=null;
 const suggestedItems=new Map();
 const progressReady=import("./watch-progress.js");
+function showProgressSync(state){
+ const label=$("#progress-sync-status");
+ if(!label)return;
+ const text={
+  checking:"Checking saved position…",
+  ready:"Continue Watching is ready",
+  saving:"Saving watch position…",
+  saved:"✓ Watch position saved to your account",
+  "sign-in":"Progress not saved. Sign in under Account & Sync.",
+  error:"Couldn't save watch progress. Check your connection and account."
+ }[state]||"";
+ label.hidden=!text;
+ label.textContent=text;
+ label.dataset.state=state;
+}
 let progressTracker=null,activePlaybackMedia=null;
 function currentPlaybackMedia(){
  if(!selectedTitle)return null;
@@ -48,7 +63,7 @@ function currentPlaybackMedia(){
   episode:isSeries?Number($("#watch-episode")?.value||1):0};
 }
 progressReady.then(mod=>{
- progressTracker=mod.createPlaybackTracker($("#watch-video"),()=>activePlaybackMedia,setWatchStatus);
+ progressTracker=mod.createPlaybackTracker($("#watch-video"),()=>activePlaybackMedia,setWatchStatus,showProgressSync);
 }).catch(()=>{});
 function resumeMessage(saved){
  const container=$("#resume-notice");
@@ -548,6 +563,7 @@ async function playInBrowser(){
  haltVideo();
  activePlaybackMedia=currentPlaybackMedia();
  resumeMessage(null);
+ showProgressSync("checking");
  const attempt=playbackAttempt;
  video.hidden=false;
  $("#watch-fullscreen").disabled=false;
@@ -557,7 +573,7 @@ async function playInBrowser(){
   const playbackURL=await browserPlaybackURL(chosenURL,source);
   if(attempt!==playbackAttempt||!$("#watch-dialog").open)return;
   // Restore the movie/episode timestamp only when native seeking is supported.
-  const tracker=progressTracker||(await progressReady).createPlaybackTracker(video,()=>activePlaybackMedia,setWatchStatus);
+  const tracker=progressTracker||(await progressReady).createPlaybackTracker(video,()=>activePlaybackMedia,setWatchStatus,showProgressSync);
   if(!progressTracker)progressTracker=tracker;
   const resume=await tracker.prepareResume(activePlaybackMedia);
   if(attempt!==playbackAttempt||!$("#watch-dialog").open)return;
@@ -690,6 +706,7 @@ function openWatch(autoFind=false){
  pendingEpisodeSelection=null;
  setWatchStatus("Your MovieBox account authorizes source lookup automatically. No separate token required.");
  resumeMessage(null);
+ showProgressSync("");
  $("#watch-dialog").showModal();
  if(autoFind)queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
 }
