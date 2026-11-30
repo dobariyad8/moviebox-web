@@ -121,17 +121,13 @@ async function detail(id,goStraightToWatch=false){
 // Explore shelves are verified against the live MovieBox-TUI search catalog.
 // Candidates are only displayed when MovieBox returns an exact title match.
 // This does NOT claim that the title has a verified video stream.
-const RECOMMENDATION_SEEDS={
- hollywood:["Godzilla Minus Zero","I Play Rocky","Clayface","Project Hail Mary","The Social Reckoning"],
- bollywood:["Ramayana: Part 1","Dilwali Diwali","Nakhrewaalii","Gajab Raat","Drishyam: The Conclusion"],
- "indian-series":["Akka","Matargashti","Dhindora","Black Warrant","Panchayat"],
- series:["The Altruists","The Body","Nocturne","12 12 12","The Greatest"]
-};
-const RECO_STORAGE="moviebox-recommendations-v3";
-const RECO_VERSION=3;
-const RECO_TTL=24*60*60*1000;
-const RECO_MAX_SEEDS=4;
+const RECOMMENDATION_CATEGORIES=["hollywood","bollywood","indian-series","series"];
+const RECO_STORAGE="moviebox-recommendations-v4";
+const RECO_VERSION=4;
+const RECO_TTL=12*60*60*1000;
+const RECO_MAX_SEEDS=6;
 const RECO_SEARCH_TIMEOUT=8000;
+const RECO_FEED_TIMEOUT=14000;
 const RECO_MAX_CONCURRENT=4;
 let recommendationSequence=0;
 const recommendationStarted=new Set();
@@ -155,24 +151,26 @@ function recoPump(){
 }
 function normalizedTitle(title){
  return String(title||"").toLowerCase()
-  .replace(/\[(?:hindi|english|tamil|telugu|dubbed)[^\]]*\]/gi,"")
-  .replace(/\s*\((?:2025|2026)\)\s*$/,"")
+  .replace(/\\[(?:hindi|english|tamil|telugu|dubbed)[^\\]]*\\]/gi,"")
+  .replace(/\\s*\\((?:19|20)\\d{2}\\)\\s*$/,"")
   .replace(/[^a-z0-9]+/g," ").trim();
 }
-function candidateMatch(item,seed,category){
- if(!item.id||item.provider!=="moviebox"||normalizedTitle(item.title)!==normalizedTitle(seed))return false;
- if(category==="series"||category==="indian-series")return item.type==="TV Show";
- if(item.type!=="Movie")return false;
- const year=Number.parseInt(item.year,10);
- return !Number.isFinite(year)||(year>=2025&&year<=2026);
+function candidateMatch(item,candidate,category){
+ const title=typeof candidate==="string"?candidate:candidate?.title;
+ if(!item.id||item.provider!=="moviebox"||normalizedTitle(item.title)!==normalizedTitle(title))return false;
+ if(category==="series"||category==="indian-series"){
+  if(item.type!=="TV Show")return false;
+ }else if(item.type!=="Movie")return false;
+ const releaseYear=Number(candidate?.year);
+ const itemYear=Number.parseInt(item.year,10);
+ if(Number.isInteger(releaseYear)&&releaseYear>=1900&&Number.isInteger(itemYear)&&Math.abs(itemYear-releaseYear)>1)return false;
+ return true;
 }
 function cachedRecommendations(){
  try{
   const data=JSON.parse(localStorage.getItem(RECO_STORAGE)||"null");
   if(data&&data.version===RECO_VERSION&&data.categories&&data.checkedAt
-    &&Object.keys(RECOMMENDATION_SEEDS).every(k=>Array.isArray(data.categories[k]))){
-   return data;
-  }
+    &&RECOMMENDATION_CATEGORIES.every(k=>Array.isArray(data.categories[k])))return data;
  }catch{}
  return null;
 }
@@ -180,7 +178,7 @@ function cacheRecommendationCategory(category,items){
  try{
   const old=cachedRecommendations();
   const categories={},checkedAt={};
-  for(const k of Object.keys(RECOMMENDATION_SEEDS)){
+  for(const k of RECOMMENDATION_CATEGORIES){
    categories[k]=k===category?items:(old?.categories[k]||[]);
    checkedAt[k]=k===category?Date.now():(old?.checkedAt[k]||0);
   }
@@ -222,80 +220,83 @@ function renderRecommendationSection(category,items,busy=false){
   controls.append(watch,details);body.append(label,title,controls);card.append(image,body);area.append(card);
  }
 }
-async function findRecommendation(seed,category,generation){
+async function fetchReleaseCandidates(category,generation){
+ const controller=new AbortController();
+ recommendationControllers.add(controller);
+ const timeout=setTimeout(()=>controller.abort(),RECO_FEED_TIMEOUT);
+ try{
+  const data=await requestJSON("/api/recent?category="+encodeURIComponent(category),controller.signal);
+  if(generation!==recommendationSequence)return [];
+  return (Array.isArray(data.candidates)?data.candidates:[])
+   .filter(x=>x&&typeof x.title==="string"&&x.title.trim().length>=2
+    &&x.title.length<=100&&Number.isInteger(x.year)).slice(0,RECO_MAX_SEEDS);
+ }finally{clearTimeout(timeout);recommendationControllers.delete(controller)}
+}
+async function findRecommendation(candidate,category,generation){
  return recoEnqueue(async()=>{
   if(generation!==recommendationSequence)return null;
-  const controller=new AbortController();
-  recommendationControllers.add(controller);
-  const abortTimer=setTimeout(()=>controller.abort(),RECO_SEARCH_TIMEOUT);
+  const controller=new AbortController();recommendationControllers.add(controller);
+  const timer=setTimeout(()=>controller.abort(),RECO_SEARCH_TIMEOUT);
   try{
-   const data=await requestJSON("/api/search?provider=moviebox&query="+encodeURIComponent(seed)+"&page=1",controller.signal);
+   const data=await requestJSON("/api/search?provider=moviebox&query="+encodeURIComponent(candidate.title)+"&page=1",controller.signal);
    const list=Array.isArray(data.items)?data.items.map(normalize):[];
-   return list.find(item=>candidateMatch(item,seed,category))||null;
-  }finally{clearTimeout(abortTimer);recommendationControllers.delete(controller)}
+   return list.find(item=>candidateMatch(item,candidate,category))||null;
+  }finally{clearTimeout(timer);recommendationControllers.delete(controller)}
  });
 }
 async function loadRecommendationCategory(category,generation,force=false){
- if(!RECOMMENDATION_SEEDS[category]||generation!==recommendationSequence)return;
+ if(!RECOMMENDATION_CATEGORIES.includes(category)||generation!==recommendationSequence)return;
  if(recommendationStarted.has(category)&&!force)return;
  recommendationStarted.add(category);
- const cached=cachedRecommendations();
- const prior=force?[]:(cached?.categories[category]||[]);
+ const cached=cachedRecommendations(),prior=force?[]:(cached?.categories[category]||[]);
  if(prior.length)renderRecommendationSection(category,prior);
  else renderRecommendationSection(category,[],true);
- const found=[],seen=new Set();
- let successCount=0,failedCount=0;
- const seeds=RECOMMENDATION_SEEDS[category].slice(0,RECO_MAX_SEEDS);
- // Load independent candidates concurrently, but cap traffic globally.
- await Promise.all(seeds.map(async seed=>{
+ let candidates;
+ try{candidates=await fetchReleaseCandidates(category,generation)}
+ catch{
+  if(generation!==recommendationSequence)return;
+  if(!prior.length){
+   const area=$("#reco-"+category);area.replaceChildren();
+   const msg=document.createElement("p");msg.className="explore-reco-empty";
+   msg.textContent="Recent releases couldn't load right now. Tap Refresh to try again.";
+   area.appendChild(msg);
+  }
+  return;
+ }
+ if(generation!==recommendationSequence)return;
+ const found=[],seen=new Set();let successes=0,failures=0;
+ await Promise.all(candidates.map(async candidate=>{
   if(generation!==recommendationSequence)return;
   try{
-   const item=await findRecommendation(seed,category,generation);
+   const item=await findRecommendation(candidate,category,generation);
    if(generation!==recommendationSequence)return;
-   successCount++;
+   successes++;
    if(item&&!seen.has(key(item))){
     seen.add(key(item));found.push(item);
     renderRecommendationSection(category,found.slice(0,4));
    }
-  }catch{failedCount++}
+  }catch{failures++}
  }));
  if(generation!==recommendationSequence)return;
- // Do not cache an outage as an empty shelf for 24 hours.
- if(successCount===0&&failedCount){
+ if(!successes&&failures){
   if(prior.length)renderRecommendationSection(category,prior);
-  else {
-   const area=$("#reco-"+category);
-   area.replaceChildren();
-   const warning=document.createElement("p");warning.className="explore-reco-empty";
-   warning.textContent="MovieBox is temporarily unavailable. Tap Refresh to retry.";
-   area.appendChild(warning);
-  }
+  else renderRecommendationSection(category,[]);
   return;
  }
  renderRecommendationSection(category,found.slice(0,4));
  cacheRecommendationCategory(category,found.slice(0,4));
 }
 async function loadRecommendations(force=false){
- const shelves=$("#explore-recommendations");
- if(!shelves)return;
+ const shelves=$("#explore-recommendations");if(!shelves)return;
  const cached=!force&&cachedRecommendations();
- const allCategories=Object.keys(RECOMMENDATION_SEEDS);
- if(cached){
-  for(const category of allCategories)renderRecommendationSection(category,cached.categories[category]);
- }
- // Each category has its own timestamp so updating a visible row does not
- // incorrectly mark off-screen rows as fresh.
- const stale=allCategories.filter(category=>force||!cached||Date.now()-(cached.checkedAt[category]||0)>=RECO_TTL);
+ if(cached)for(const category of RECOMMENDATION_CATEGORIES)renderRecommendationSection(category,cached.categories[category]);
+ const stale=RECOMMENDATION_CATEGORIES.filter(category=>
+  force||!cached||Date.now()-(cached.checkedAt[category]||0)>=RECO_TTL);
  if(!stale.length)return;
- recommendationSequence++;
- recommendationStarted.clear();
+ recommendationSequence++;recommendationStarted.clear();
  for(const controller of recommendationControllers)controller.abort();
  const generation=recommendationSequence;
- const refresh=$("#recommendations-refresh");
- refresh.disabled=true;refresh.textContent="Refreshing…";
- const categories=stale;
- // Trigger only the visible shelves first; remaining shelves
- // load on scroll (or a simple fallback for browsers without observers).
+ const refresh=$("#recommendations-refresh");refresh.disabled=true;refresh.textContent="Refreshing…";
  if("IntersectionObserver" in window&&!force){
   const observer=new IntersectionObserver(entries=>{
    for(const entry of entries){
@@ -305,11 +306,8 @@ async function loadRecommendations(force=false){
     observer.unobserve(entry.target);
    }
   },{rootMargin:"300px 0px"});
-  for(const category of categories)observer.observe(document.querySelector('[data-reco-section="'+category+'"]'));
-  // A forced refresh or stale visible cache updates only nearby content.
- }else{
-  await Promise.all(categories.map(category=>loadRecommendationCategory(category,generation,force)));
- }
+  for(const category of stale)observer.observe(document.querySelector('[data-reco-section="'+category+'"]'));
+ }else await Promise.all(stale.map(category=>loadRecommendationCategory(category,generation,force)));
  refresh.disabled=false;refresh.textContent="↻ Refresh";
 }
 $("#explore-recommendations").addEventListener("click",async event=>{
