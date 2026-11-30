@@ -15,30 +15,29 @@ function pureFunction(name,nextName){
 const logic=pureFunction("normalizedTitle","candidateMatch")+pureFunction("candidateMatch","cachedRecommendations");
 const {normalizedTitle,candidateMatch}=new Function(logic+"return {normalizedTitle,candidateMatch};")();
 function title(type,year,name){return{id:"catalog-id",provider:"moviebox",title:name,type,year}}
-test("all four recommendation shelves are present and render live results",()=>{
+test("all four recommendation shelves remain and use live backend release data",()=>{
  for(const id of ["hollywood","bollywood","indian-series","series"])assert.match(markup,new RegExp('id="reco-'+id+'"'));
- assert.match(discover,/requestJSON\("\/api\/search\?provider=moviebox&query="/);
- assert.match(discover,/return list\.find\(item=>candidateMatch\(item,seed,category\)\)\|\|null/);
+ assert.match(discover,/requestJSON\("\/api\/recent\?category="\+encodeURIComponent\(category\)/);
+ assert.match(discover,/requestJSON\("\/api\/search\?provider=moviebox&query="\+encodeURIComponent\(candidate\.title\)/);
 });
-test("recommendations load lazily and cache each shelf independently",()=>{
+test("suggestions are lazy, cached and bounded for mobile performance",()=>{
  assert.match(discover,/RECO_MAX_CONCURRENT=4/);
  assert.match(discover,/RECO_SEARCH_TIMEOUT=8000/);
- assert.match(discover,/RECO_TTL=24\*60\*60\*1000/);
+ assert.match(discover,/RECO_TTL=12\*60\*60\*1000/);
  assert.match(discover,/new IntersectionObserver\(/);
  assert.match(discover,/rootMargin:"300px 0px"/);
- assert.match(discover,/const stale=allCategories\.filter\(/);
+ assert.match(discover,/const stale=RECOMMENDATION_CATEGORIES\.filter\(/);
  assert.match(discover,/cacheRecommendationCategory\(category,found\.slice\(0,4\)\)/);
- assert.doesNotMatch(discover,/const tasks=categories\.map\(category=>loadRecommendationCategory/);
 });
-test("catalog matching requires exact title and right type",()=>{
- assert.equal(candidateMatch(title("Movie","2026","Project Hail Mary"),"Project Hail Mary","hollywood"),true);
- assert.equal(candidateMatch(title("Movie","2025","Project Hail Mary 2"),"Project Hail Mary","hollywood"),false);
- assert.equal(candidateMatch(title("TV Show","2026","Project Hail Mary"),"Project Hail Mary","hollywood"),false);
- assert.equal(candidateMatch(title("TV Show","2025","Wednesday"),"Wednesday","series"),true);
- assert.equal(candidateMatch(title("TV Show","2025","Black Warrant"),"Black Warrant","indian-series"),true);
- assert.equal(candidateMatch(title("Movie","2025","Black Warrant"),"Black Warrant","indian-series"),false);
- assert.equal(candidateMatch(title("Movie","2019","Border 2"),"Border 2","bollywood"),false);
- assert.equal(candidateMatch({id:"catalog-id",provider:"other",title:"Border 2",type:"Movie",year:"2026"},"Border 2","bollywood"),false);
+test("catalog matching requires exact title, type and plausible release year",()=>{
+ assert.equal(candidateMatch(title("Movie","2026","Project Hail Mary"),{title:"Project Hail Mary",year:2026},"hollywood"),true);
+ assert.equal(candidateMatch(title("Movie","2025","Project Hail Mary 2"),{title:"Project Hail Mary",year:2026},"hollywood"),false);
+ assert.equal(candidateMatch(title("TV Show","2026","Project Hail Mary"),{title:"Project Hail Mary",year:2026},"hollywood"),false);
+ assert.equal(candidateMatch(title("TV Show","2025","Wednesday"),{title:"Wednesday",year:2026},"series"),true);
+ assert.equal(candidateMatch(title("TV Show","2025","Black Warrant"),{title:"Black Warrant",year:2026},"indian-series"),true);
+ assert.equal(candidateMatch(title("Movie","2025","Black Warrant"),{title:"Black Warrant",year:2026},"indian-series"),false);
+ assert.equal(candidateMatch(title("Movie","2019","Border 2"),{title:"Border 2",year:2026},"bollywood"),false);
+ assert.equal(candidateMatch({id:"catalog-id",provider:"other",title:"Border 2",type:"Movie",year:"2026"},{title:"Border 2",year:2026},"bollywood"),false);
 });
 test("recommendation Watch Now bypasses detail modal and opens source picker",()=>{
  assert.match(discover,/if\(goStraightToWatch\)\{openWatch\(true\);return;\}/);
@@ -67,7 +66,7 @@ test("recommendations are horizontally swipeable on mobile",()=>{
  assert.match(css,/scroll-snap-type:x mandatory/);
 });
 test("no provider media URL or private token is stored in recommendation cache",()=>{
- assert.match(discover,/const RECO_STORAGE="moviebox-recommendations-v3"/);
+ assert.match(discover,/const RECO_STORAGE="moviebox-recommendations-v4"/);
  assert.match(discover,/JSON\.stringify\(\{version:RECO_VERSION,categories,checkedAt\}\)/);
  assert.doesNotMatch(discover.slice(discover.indexOf("const RECOMMENDATION_SEEDS"),discover.indexOf('$("#discover-form")')),/resolver_url|STREAM_ACCESS_TOKEN|sessionToken/);
 });
