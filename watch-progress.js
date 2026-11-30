@@ -69,46 +69,68 @@ export async function clearProgress(row){
  if(error)throw error;
  cache.delete(idFor(normalized));loadedAt=0;dispatch();return true;
 }
-export function createPlaybackTracker(video,getMedia,onStatus=()=>{}){
- let pending=null,lastWrite=0,inFlight=Promise.resolve(),resumeRequested=false,seekTarget=null;
+export function createPlaybackTracker(video,getMedia,onStatus=()=>{},onSync=()=>{}){
+ let lastWrite=0,inFlight=Promise.resolve(),resumeRequested=false,seekTarget=null,revision=0;
+ function signal(state){try{onSync(state)}catch{}}
  const flush=(force=false,completed=false)=>{
-  const media=getMedia();if(!media||video.hidden||!Number.isFinite(video.currentTime)||video.currentTime<1)return;
+  const media=getMedia();
+  if(!media||video.hidden||!Number.isFinite(video.currentTime)||video.currentTime<1)return;
   const duration=Number.isFinite(video.duration)?video.duration:0;
   if(!force&&Date.now()-lastWrite<15000)return;
   lastWrite=Date.now();
-  const progress={...media,position_seconds:completed?duration:video.currentTime,
+  const progress={...media,position_seconds:completed&&duration>0?duration:video.currentTime,
    duration_seconds:duration,completed:completed||(duration>0&&video.currentTime/duration>=0.97)};
-  inFlight=inFlight.catch(()=>{}).then(()=>saveProgress(progress)).catch(()=>onStatus("Playback progress couldn't sync. Check your MovieBox account."));
+  signal("saving");
+  inFlight=inFlight.catch(()=>{}).then(async()=>{
+   const ok=await saveProgress(progress);
+   signal(ok?"saved":"sign-in");
+  }).catch(err=>{
+   console.warn("MovieBox playback progress sync failed",err);
+   signal("error");
+  });
  };
  const time=()=>flush();
  const pause=()=>flush(true);
  const ended=()=>flush(true,true);
- const metadata=()=>{
-  if(seekTarget===null)return;
-  const target=seekTarget;seekTarget=null;
+ const seek=()=>{
+  if(seekTarget===null||video.readyState<1)return;
+  const target=seekTarget;
   if(Number.isFinite(video.duration)&&video.duration>target+5){
-   try{video.currentTime=target;onStatus("Resumed from your saved position.")}catch{}
+   try{
+    video.currentTime=target;
+    seekTarget=null;
+    onStatus("Resumed from your saved position.");
+   }catch{}
   }
  };
  video.addEventListener("timeupdate",time);
  video.addEventListener("pause",pause);
  video.addEventListener("ended",ended);
- video.addEventListener("loadedmetadata",metadata);
+ video.addEventListener("loadedmetadata",seek);
+ video.addEventListener("canplay",seek);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flush(true)});
  return {
   async prepareResume(media){
+   const ticket=++revision;
    seekTarget=null;resumeRequested=true;
+   signal("checking");
    try{
     const saved=await resumeFor({...media,position_seconds:0,duration_seconds:0});
+    if(ticket!==revision||!resumeRequested)return null;
     if(saved&&!saved.completed&&saved.position_seconds>=15&&saved.duration_seconds>30
      &&saved.position_seconds<saved.duration_seconds-10){
-     if(resumeRequested)seekTarget=saved.position_seconds;
+     seekTarget=saved.position_seconds;
+     signal("ready");
      return saved;
     }
-   }catch{}
+    signal("ready");
+   }catch(e){
+    console.warn("MovieBox resume lookup failed",e);
+    signal("error");
+   }
    return null;
   },
-  cancelResume(){resumeRequested=false;seekTarget=null},
+  cancelResume(){revision++;resumeRequested=false;seekTarget=null},
   saveNow(){flush(true)},
  };
 }
