@@ -42,7 +42,7 @@ test("catalog matching requires exact title, type and plausible release year",()
 test("recommendation Watch Now bypasses detail modal and opens source picker",()=>{
  assert.match(discover,/if\(goStraightToWatch\)\{openWatch\(true\);return;\}/);
  assert.match(discover,/if\(button\.dataset\.recoWatch\)await detail\(id,true\)/);
- assert.match(discover,/const data=await requestJSON\("\/api\/details\?provider="/);
+ assert.match(discover,/const response=await requestJSON\("\/api\/details\?provider="/);
  assert.match(discover,/watch\.textContent="▶ Watch Now"/);
  assert.match(discover,/if\(autoFind\)queueMicrotask\(/);
 });
