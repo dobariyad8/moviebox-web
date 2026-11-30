@@ -520,36 +520,70 @@ function openWatch(autoFind=false){
  $("#watch-dialog").showModal();
  if(autoFind)queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
 }
+function sourceScore(source){
+ if(!source.browserReady||source.expired)return -1000;
+ let score=0;
+ if(source.url.startsWith("https://"))score+=100;
+ if(source.url.startsWith("http://"))score-=70;
+ if(source.needsHeaders)score-=30;
+ if(source.hevc&&!hevcSupport())score-=65;
+ if(source.hevc&&hevcSupport())score+=5;
+ if(/(?:^|[^a-z])(?:h264|avc)(?:[^a-z]|$)/i.test(source.codec))score+=35;
+ if(isHlsStream(source.url))score+=10;
+ // 720p is an efficient default on phones; users can select higher quality.
+ if(source.quality.match(/720p/i))score+=18;
+ else if(source.quality.match(/1080p/i))score+=12;
+ else if(source.quality.match(/480p/i))score+=8;
+ return score;
+}
+function orderSources(releases){
+ const list=[];
+ for(const rel of releases){
+  for(const mirror of Array.isArray(rel.mirrors)?rel.mirrors:[]){
+   const url=String(mirror.resolver_url||"");
+   if(!validStream(url))continue;
+   const headers=Array.isArray(mirror.headers)?mirror.headers:[];
+   const info=movieLinkInfo(url);
+   const direct=mirror.direct_file===true,needsHeaders=headers.length>0;
+   list.push({rel,mirror,url,direct,needsHeaders,hevc:info.hevc,
+    expired:info.expired,codec:String(rel.codec||""),
+    quality:String(rel.quality||""),browserReady:browserCanTry(url,{direct,needsHeaders})});
+  }
+ }
+ return list.sort((a,b)=>sourceScore(b)-sourceScore(a));
+}
 function releaseRows(releases){
  const dest=$("#watch-sources");dest.replaceChildren();
- let available=0, browserReady=0;
- releases.forEach((rel)=>{
-  const mirrors=Array.isArray(rel.mirrors)?rel.mirrors:[];
-  for(const mirror of mirrors){
-   const url=String(mirror.resolver_url||"");
-   const networkURL=validStream(url);
-   const headers=Array.isArray(mirror.headers)?mirror.headers:[];
-   const needsHeaders=headers.length>0;
-   const direct=mirror.direct_file===true;
-   const browserReadyForMirror=networkURL&&browserCanTry(url,{direct,needsHeaders});
-   const mediaInfo=movieLinkInfo(url);
-   const card=document.createElement("div");card.className="source-row";
-   const info=document.createElement("div");
-   const title=document.createElement("strong");
-   title.textContent=(rel.quality||"Quality unspecified")+" · "+(mirror.label||rel.filename||"Source");
-   const sub=document.createElement("small");
-   const descriptor=browserReadyForMirror?(url.startsWith("http:")?"HTTP · secure gateway required":needsHeaders?"Browser attempt · provider headers may block playback":"Browser / VLC possible"):networkURL?(needsHeaders?"VLC may require request headers":direct?"VLC / Copy URL":"Unverified source · Try VLC"):"No HTTP/HTTPS stream address";
-   sub.textContent=[rel.codec,mediaInfo.hevc?"H.265 / HEVC":null,mediaInfo.expired?"Signed URL expired · refresh sources":null,rel.language,rel.size_bytes?Math.round(rel.size_bytes/1048576)+" MB":null,descriptor].filter(Boolean).join(" · ");
-   info.append(title,sub);card.appendChild(info);
-   const btn=document.createElement("button");btn.type="button";btn.textContent=networkURL?"Select":"Unavailable";btn.disabled=!networkURL;
-   if(networkURL){
-    available++;if(browserReadyForMirror)browserReady++;
-    btn.addEventListener("click",()=>chooseStream(url,card,{direct,needsHeaders,browserReady:browserReadyForMirror}));
-   }
-   card.appendChild(btn);dest.appendChild(card);
-  }
+ const sources=orderSources(releases);
+ let browserReady=0;
+ let recommended=null;
+ sources.forEach(source=>{
+  const {rel,mirror,url,direct,needsHeaders,expired}=source;
+  if(source.browserReady&&!expired)browserReady++;
+  const card=document.createElement("div");card.className="source-row";
+  const info=document.createElement("div");
+  const title=document.createElement("strong");
+  title.textContent=(rel.quality||"Quality unspecified")+" · "+(mirror.label||rel.filename||"Source");
+  const sub=document.createElement("small");
+  const descriptor=expired?"Signed link may be expired":source.browserReady?
+   (url.startsWith("http:")?"Approved gateway required":needsHeaders?"Browser may be blocked by provider headers":"Browser playback supported by format"):
+   needsHeaders?"Provider requires extra headers":direct?"VLC or copy link":"Not verified as direct video";
+  sub.textContent=[source.codec,source.hevc?"H.265 / HEVC":null,rel.language,
+   rel.size_bytes?Math.round(rel.size_bytes/1048576)+" MB":null,descriptor].filter(Boolean).join(" · ");
+  info.append(title,sub);card.appendChild(info);
+  const btn=document.createElement("button");btn.type="button";btn.textContent="Select";
+  const capabilities={direct,needsHeaders,browserReady:source.browserReady};
+  btn.addEventListener("click",()=>chooseStream(url,card,capabilities));
+  card.appendChild(btn);dest.appendChild(card);
+  if(!recommended&&sourceScore(source)>0)recommended={url,card,capabilities};
  });
- return {available,browserReady};
+ if(recommended){
+  chooseStream(recommended.url,recommended.card,recommended.capabilities);
+  recommended.card.classList.add("recommended");
+  const mark=document.createElement("span");mark.className="source-recommended";mark.textContent="Suggested for browser";
+  recommended.card.querySelector("strong").append(" ",mark);
+ }
+ return {available:sources.length,browserReady,recommended:Boolean(recommended)};
 }
 function chooseStream(url,card,capabilities){
  if(!validStream(url))return;
@@ -592,7 +626,7 @@ async function loadSources(){
   const payload=await authorizedSourceRequest(path,{signal:sourceAbort.signal});
   const releases=Array.isArray(payload.releases)?payload.releases:[];
   const ready=releaseRows(releases);
-  setWatchStatus(releases.length?releases.length+" release(s) returned. "+ready.available+" selectable network source(s), including "+ready.browserReady+" potential browser-compatible source(s).":"No releases returned for this title/episode.");
+  setWatchStatus(releases.length?releases.length+" release(s), "+ready.available+" source link(s). "+(ready.recommended?"A browser-friendly source is preselected. Tap Play in browser.":ready.browserReady?"Select a source and tap Play in browser.":"No browser-ready source detected; try another episode or use VLC where supported."):"No releases returned for this title/episode.");
  }catch(e){
   if(e.name!=="AbortError"){
    const message=String(e.message||"");
