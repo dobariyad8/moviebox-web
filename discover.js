@@ -4,11 +4,29 @@ const API="https://moviebox-web-api.onrender.com";
 const STORE="moviebox-rust-watchlist-v1";
 // Legacy manual access tokens are never used. Supabase manages session rotation.
 try{localStorage.removeItem("moviebox-private-api-token-v1")}catch{}
-async function accountAccessToken(){
+async function accountAccessToken(forceRefresh=false){
  const {client}=await import("./cloud-sync.js");
+ if(forceRefresh){
+  const {data,error}=await client.auth.refreshSession();
+  if(error||!data?.session?.access_token)throw Error("Your MovieBox session could not be refreshed. Open Account & Sync to sign in again.");
+  return data.session.access_token;
+ }
  const {data,error}=await client.auth.getSession();
- if(error||!data?.session?.access_token)throw Error("Please sign in to MovieBox first (Account tab).");
+ if(error||!data?.session?.access_token)throw Error("Please sign in to MovieBox first (Account & Sync).");
  return data.session.access_token;
+}
+async function authorizedSourceRequest(path,options={}){
+ const headers={"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})};
+ for(let attempt=0;attempt<2;attempt++){
+  const token=await accountAccessToken(attempt===1);
+  const response=await fetch(API+path,{method:options.method||"GET",headers:{...headers,"Authorization":"Bearer "+token},body:options.body,signal:options.signal});
+  if(response.status===401&&attempt===0)continue;
+  const payload=await response.json().catch(()=>({}));
+  if(response.status===401)throw Error("MovieBox could not verify your login, even after a session refresh. Open Account & Sync to sign in again.");
+  if(!response.ok)throw Error(payload.error?.message||"Source service error (HTTP "+response.status+").");
+  return payload;
+ }
+ throw Error("MovieBox could not authorize the source request.");
 }
 const $=s=>document.querySelector(s);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -384,14 +402,9 @@ function browserCanTry(url,capabilities){
 async function browserPlaybackURL(url,capabilities){
  if(browserCompatibleURL(url))return url;
  if(!browserCanTry(url,capabilities))throw Error("This source cannot use the in-app player.");
- const token=await accountAccessToken();
- const response=await fetch(API+"/api/playback/prepare",{
-  method:"POST",
-  headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer "+token},
-  body:JSON.stringify({url,direct_file:capabilities.direct,needs_headers:capabilities.needsHeaders})
+ const result=await authorizedSourceRequest("/api/playback/prepare",{
+  method:"POST",body:JSON.stringify({url,direct_file:capabilities.direct,needs_headers:capabilities.needsHeaders})
  });
- const result=await response.json().catch(()=>({}));
- if(!response.ok)throw Error(result.error?.message||"Gateway unavailable (HTTP "+response.status+").");
  if(typeof result.playback_url!=="string"||!/^\/api\/playback\/file\/[0-9a-f]{64}$/.test(result.playback_url))
   throw Error("The server returned an invalid playback address.");
  return API+result.playback_url;
@@ -576,11 +589,7 @@ async function loadSources(){
  try{
   const audioId=$("#watch-audio")?.value||selectedTitle.id;
   const path="/api/streams?provider="+encodeURIComponent(selectedTitle.provider)+"&id="+encodeURIComponent(audioId)+"&season="+encodeURIComponent(season)+"&episode="+encodeURIComponent(episode);
-  const token=await accountAccessToken();
-  const response=await fetch(API+path,{headers:{"Accept":"application/json","Authorization":"Bearer "+token},signal:sourceAbort.signal});
-  const payload=await response.json().catch(()=>({}));
-  if(response.status===401)throw new Error("Your login session has expired. Open Account & Sync and sign in again.");
-  if(!response.ok)throw new Error(payload.error?.message||"API error "+response.status);
+  const payload=await authorizedSourceRequest(path,{signal:sourceAbort.signal});
   const releases=Array.isArray(payload.releases)?payload.releases:[];
   const ready=releaseRows(releases);
   setWatchStatus(releases.length?releases.length+" release(s) returned. "+ready.available+" selectable network source(s), including "+ready.browserReady+" potential browser-compatible source(s).":"No releases returned for this title/episode.");
