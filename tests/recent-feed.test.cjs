@@ -33,3 +33,12 @@ test("Explore checks candidates against MovieBox before showing Watch Now",()=>{
  assert.match(frontend,/RECO_FEED_TIMEOUT=14000/);
  assert.match(markup,/MovieBox catalog/);
 });
+
+test("dated Indian fallback handles Wikimedia 429 without making up stream URLs",()=>{
+ assert.match(backend,/fn indian_fallback\(category:&str,today:NaiveDate\)->Vec<Candidate>/);
+ assert.match(backend,/candidates\.is_empty\(\)&&matches!\(category,"bollywood"\|"indian-series"\)/);
+ assert.match(backend,/source:"editorial_fallback"/);
+ assert.match(backend,/NaiveDate::from_ymd_opt\(2027,2,28\)/);
+ assert.match(backend,/if day>today\|\|day<today-chrono::Duration::days\(160\)/);
+ assert.doesNotMatch(backend,/resolver_url|direct_file/);
+});
