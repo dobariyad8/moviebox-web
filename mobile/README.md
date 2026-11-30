@@ -4,7 +4,7 @@ This is the **first Android-focused Flutter development build** of MovieBox Nati
 
 ## Current app source
 
-- `lib/main.dart`: Home, Explore search, movie/series Details, season/episode selector, Continue Watching, email-password account login
+- `lib/main.dart`: Home, Explore search, movie/series Details, season/episode selector, Continue Watching, **read-only Saved titles from your synced web watchlist**, email-password account login
 - `lib/models.dart`: MovieBox catalog models and validated media URLs
 - `lib/api.dart`: existing Render MovieBox API and Supabase progress table (with authenticated stream-source lookup)
 - `lib/player.dart`: **embedded VLC** video, play/pause, 10-second skip, seeking, speed, audio and subtitles
@@ -58,6 +58,12 @@ Flutter requires **macOS/Xcode to compile iOS**, but a macOS cloud runner can co
 
 Free Apple ID provisioning generally has short-lived signing and renewal requirements; paid Apple Developer membership offers more practical private distribution options. We should not upload the app to the App Store without explicit permission.
 
+### Optional unsigned iOS cloud build (only run when needed)
+
+Use https://github.com/dobariyad8/moviebox-web/actions/workflows/mobile-ios-unsigned.yml → **Run workflow**. This uses a macOS GitHub-hosted runner, which may consume more CI minutes than the Android build. If the workflow passes, it uploads an artifact named `moviebox-ios-unsigned-needs-signing`. Extract the ZIP to get `MovieBox-unsigned.ipa`. **This is not an installable iOS app yet**; it must be signed for your Apple ID/device before installation.
+
+For private iPhone sideloading from Windows, an option to evaluate is the official [AltStore for Windows instructions](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows). Free Apple ID installations normally require periodic seven-day refreshes; availability depends on your iOS version and Apple account setup. Do not enter Apple credentials into GitHub or send them in chat.
+
 ## Security, cost and scope
 
 - Supabase uses an existing **publishable** key only. The server verifies the signed-in user's session before resolving provider sources.
@@ -75,5 +81,7 @@ Free Apple ID provisioning generally has short-lived signing and renewal require
 - [ ] Android workflow succeeds and APK installs on your real phone.
 - [ ] Verify playable sources with MP4/HLS and several codecs, test audio/subtitles and playback progress.
 - [ ] Provide a stable release keystore through GitHub Actions secrets for upgradeable private Android builds.
-- [ ] Preserve/sync saved titles in the native app (the first version currently covers Continue Watching, not the complete web Saved library).
-- [ ] Add a cloud macOS iOS build and private Apple signing/sideloading process.
+- [x] Read existing Saved titles from the user's RLS-protected MovieBox Web backup without writing over the web autosync document.
+- [ ] Add conflict-safe Save/Unsave editing in the native app (the initial Saved view is read-only).
+- [x] Add an on-demand cloud macOS workflow that packages an **unsigned** iOS IPA; no Apple ID or signing secrets are stored in GitHub.
+- [ ] Verify that unsigned iOS workflow compiles and set up private Apple signing/sideloading for an actual iPhone.
