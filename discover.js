@@ -589,6 +589,14 @@ function openWatch(autoFind=false){
   const le=document.createElement("label");le.textContent="Episode ";le.appendChild(episode);
   $("#watch-episode-selectors").append(ls,le);
   refresh();
+  const params=new URLSearchParams(location.search);
+  if(params.has("progress")){
+   const wantedSeason=params.get("season"),wantedEpisode=params.get("episode");
+   if(wantedSeason&&Array.from(season.options).some(o=>o.value===wantedSeason)){
+    season.value=wantedSeason;refresh();
+    if(wantedEpisode&&Array.from(episode.options).some(o=>o.value===wantedEpisode))episode.value=wantedEpisode;
+   }
+  }
  }
  setWatchStatus("Your MovieBox account authorizes source lookup automatically. No separate token required.");
  resumeMessage(null);
@@ -769,7 +777,22 @@ window.addEventListener("moviebox:remote-update",()=>{try{const v=JSON.parse(loc
 count();render();
 const queryParams=new URLSearchParams(location.search);
 const requestedItem=queryParams.get("item");
-if(requestedItem&&saved[requestedItem])detail(requestedItem,queryParams.get("watch")==="1");
+const progressKey=queryParams.get("progress");
+if(progressKey&&/^[a-z0-9_-]{1,40}:[a-zA-Z0-9_-]{1,120}$/.test(progressKey)){
+ status("Loading saved playback progress…");
+ progressReady.then(async mod=>{
+  const [provider,id]=progressKey.split(":");
+  const rows=await mod.listProgress(true);
+  const progress=rows.find(row=>row.provider===provider&&row.media_id===id);
+  if(!progress){status("No saved progress found for this account.");return}
+  suggestedItems.set(progressKey,{
+   id,provider,title:progress.title,year:"—",
+   type:progress.media_type==="series"?"TV Show":"Movie",
+   image:validImage(progress.poster_url)
+  });
+  await detail(progressKey,true);
+ }).catch(()=>status("Could not load Continue Watching. Open Account & Sync to check your login."));
+}else if(requestedItem&&saved[requestedItem])detail(requestedItem,queryParams.get("watch")==="1");
 else {
  const q=queryParams.get("q");if(q){$("#q").value=q;search(q,1)}
 }
