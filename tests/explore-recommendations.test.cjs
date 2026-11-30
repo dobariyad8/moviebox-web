@@ -45,7 +45,7 @@ test("recommendation Watch Now bypasses detail modal and opens source picker",()
  assert.match(discover,/if\(button\.dataset\.recoWatch\)await detail\(id,true\)/);
  assert.match(discover,/const data=await requestJSON\("\/api\/details\?provider="/);
  assert.match(discover,/watch\.textContent="▶ Watch Now"/);
- assert.match(discover,/if\(autoFind&&\$\("#watch-token"\)\.value\.trim\(\)\.length>=24\)/);
+ assert.match(discover,/if\(autoFind\)queueMicrotask\(/);
 });
 test("saved Home movie uses stable MovieBox ID rather than searching by title",()=>{
  assert.match(home,/discover\.html\?item=/);
