@@ -2,8 +2,9 @@
 "use strict";
 // Shared mobile navigation across Home, Explore, Live TV and Account.
 const pathname=location.pathname.split("/").pop()||"index.html";
-const onHome=pathname==="index.html";
-const current=()=>onHome?["library","favorites"].includes(location.hash.slice(1))?location.hash.slice(1):"home":pathname==="discover.html"?"explore":pathname==="live-tv.html"?"live":pathname==="account.html"?"account":"home";
+const onExplore=pathname==="discover.html"||Boolean(document.querySelector(".discover-app"));
+const onHome=!onExplore&&pathname==="index.html";
+const current=()=>onExplore?"explore":onHome?["library","favorites"].includes(location.hash.slice(1))?location.hash.slice(1):"home":pathname==="live-tv.html"?"live":pathname==="account.html"?"account":"home";
 const tabs=[
  {id:"home",href:"index.html#home",glyph:"⌂",label:"Home"},
  {id:"explore",href:"discover.html",glyph:"⌕",label:"Explore"},
