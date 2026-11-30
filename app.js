@@ -13,7 +13,12 @@ async function fillContinueWatching(force=false){
    &&(!Number(x.duration_seconds)||Number(x.duration_seconds)-Number(x.position_seconds)>15))
    .sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,8);
   if(call!==progressRenderId||!target.isConnected)return;
-  if(!rows.length){target.hidden=true;return}
+  if(!rows.length){
+   target.innerHTML='<div class="home-section-heading"><div><h2>Continue Watching</h2>'+
+    '<p>No playback progress saved yet. Sign in and play a movie in the MovieBox browser player to sync across devices.</p></div>'+
+    '<a href="account.html">Account & Sync ↗</a></div>';
+   target.hidden=false;return;
+  }
   const cards=rows.map(p=>{
    const image=trustedPoster(p.poster_url);
    const searchHref="discover.html?progress="+encodeURIComponent(p.provider+":"+p.media_id)
