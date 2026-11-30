@@ -23,8 +23,22 @@ const key=x=>x.provider+":"+x.id;
 function save(){try{localStorage.setItem(STORE,JSON.stringify(saved));window.dispatchEvent(new Event("moviebox:changed"))}catch{alert("Cannot save: browser storage is full.")}count();}
 function count(){$("#saved-count").textContent=Object.keys(saved).length}
 function status(message){$("#status").textContent=message}
+function showResultSection(visible){$("#explore-results-section").hidden=!visible}
+function clearSearchResults(){
+ if(request){request.abort();request=null}
+ seq++;
+ lastQuery="";page=1;results=[];lastCount=0;
+ showSaved=false;
+ $("#saved-filter").classList.remove("selected");
+ $("#pager").hidden=true;
+ $("#results").replaceChildren();
+ showResultSection(false);
+}
 function activeItems(){return showSaved?Object.values(saved):results.filter(x=>(x.type==="Movie"&&$("#movies").checked)||(x.type==="TV Show"&&$("#series").checked))}
 function render(){
+ const visible=showSaved||Boolean(lastQuery);
+ showResultSection(visible);
+ if(!visible)return;
  const items=activeItems();
  $("#results-title").textContent=showSaved?"My watchlist":"MovieBox search results";
  if(showSaved)status(items.length+" saved title"+(items.length===1?"":"s"));
@@ -44,12 +58,13 @@ async function requestJSON(path, signal){
  return body;
 }
 async function search(q,targetPage=1){
- q=q.trim();if(q.length<2)return;
+ q=q.trim();if(q.length<2){clearSearchResults();return;}
  if(request)request.abort();
  request=new AbortController();
  const signal=request.signal,call=++seq;
  showSaved=false;$("#saved-filter").classList.remove("selected");
  lastQuery=q;page=targetPage;results=[];lastCount=0;
+ showResultSection(true);
  $("#results-title").textContent="MovieBox search results";
  $("#results").innerHTML='<div class="discover-message">Searching MovieBox provider…</div>';
  $("#pager").hidden=true;status("Contacting the Rust backend…");
@@ -296,7 +311,17 @@ $("#discover-form").addEventListener("submit",e=>{e.preventDefault();search($("#
 $("#provider").addEventListener("change",()=>{if(lastQuery)search(lastQuery,1)});
 $("#movies").addEventListener("change",render);$("#series").addEventListener("change",render);
 $("#results").addEventListener("click",e=>{const b=e.target.closest("[data-detail],[data-save]");if(!b)return;const id=b.dataset.detail||b.dataset.save;if(b.dataset.detail){detail(id);return;}const x=findItem(id);if(!x)return;if(saved[id])delete saved[id];else saved[id]=x;save();render();});
-$("#saved-filter").addEventListener("click",()=>{showSaved=!showSaved;$("#saved-filter").classList.toggle("selected",showSaved);render()});
+$("#saved-filter").addEventListener("click",()=>{
+ showSaved=!showSaved;
+ $("#saved-filter").classList.toggle("selected",showSaved);
+ render();
+});
+$("#q").addEventListener("input",()=>{
+ if(!$("#q").value.trim())clearSearchResults();
+});
+$("#q").addEventListener("search",()=>{
+ if(!$("#q").value.trim())clearSearchResults();
+});
 $("#prev-page").addEventListener("click",()=>{if(page>1)search(lastQuery,page-1)});
 $("#next-page").addEventListener("click",()=>{if(lastCount)search(lastQuery,page+1)});
 $("#detail-close").addEventListener("click",()=>$("#detail").close());
