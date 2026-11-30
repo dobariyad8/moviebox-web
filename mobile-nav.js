@@ -77,6 +77,21 @@ if(onHome){
   refresh();
  });
 }
+// A light connection indicator is useful when a PWA is opened offline.
+const connection=element("div","mb-connection-status");
+connection.setAttribute("role","status");
+connection.setAttribute("aria-live","polite");
+connection.textContent="Offline — saved pages may work, but searches and playback require a connection.";
+connection.hidden=true;
+document.body.prepend(connection);
+function updateConnection(){
+ connection.hidden=navigator.onLine!==false;
+ document.body.classList.toggle("mb-offline",!connection.hidden);
+}
+window.addEventListener("online",updateConnection);
+window.addEventListener("offline",updateConnection);
 window.addEventListener("hashchange",refresh);
+window.addEventListener("pageshow",()=>{refresh();updateConnection()});
+updateConnection();
 refresh();
 })();
