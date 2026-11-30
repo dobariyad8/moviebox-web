@@ -1,0 +1,32 @@
+# Flutter build outputs and machine-specific files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+.pub-cache/
+build/
+coverage/
+*.iml
+.idea/
+.vscode/
+
+# Android/iOS per-machine state and signing secrets
+android/local.properties
+android/key.properties
+android/*.jks
+android/app/*.jks
+android/*.keystore
+android/app/*.keystore
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+*.p12
+*.mobileprovision
+*.cer
+
+# Keep generated platforms out of Git until platform configuration is reviewed.
+# Regenerate with the documented flutter create command.
+android/
+ios/
