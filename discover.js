@@ -151,8 +151,8 @@ function recoPump(){
 }
 function normalizedTitle(title){
  return String(title||"").toLowerCase()
-  .replace(/\\[(?:hindi|english|tamil|telugu|dubbed)[^\\]]*\\]/gi,"")
-  .replace(/\\s*\\((?:19|20)\\d{2}\\)\\s*$/,"")
+  .replace(/\[(?:hindi|english|tamil|telugu|dubbed)[^\]]*\]/gi,"")
+  .replace(/\s*\((?:19|20)\d{2}\)\s*$/,"")
   .replace(/[^a-z0-9]+/g," ").trim();
 }
 function candidateMatch(item,candidate,category){
