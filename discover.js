@@ -244,7 +244,7 @@ async function detail(id,goStraightToWatch=false){
   const d=await getDetails(x);
   if(call!==detailSequence||(!goStraightToWatch&&!$("#detail").open))return;
   selectedTitle=x;selectedDetails=d;
-  if(goStraightToWatch){openWatch(true);return}
+  if(goStraightToWatch){openWatch(true);return;}
   box.innerHTML=renderDetails(x,d);
  }catch(e){
   if(call!==detailSequence)return;
