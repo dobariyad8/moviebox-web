@@ -558,8 +558,9 @@ function sourceScore(source){
  if(source.url.startsWith("https://"))score+=100;
  if(source.url.startsWith("http://"))score-=70;
  if(source.needsHeaders)score-=30;
- if(source.hevc&&!hevcSupport())score-=65;
- if(source.hevc&&hevcSupport())score+=5;
+ const hevc=source.hevc||/(?:hevc|h265)/i.test(source.codec);
+ if(hevc&&!hevcSupport())return -1000;
+ if(hevc&&hevcSupport())score+=5;
  if(/(?:^|[^a-z])(?:h264|avc)(?:[^a-z]|$)/i.test(source.codec))score+=35;
  if(isHlsStream(source.url))score+=10;
  // 720p is an efficient default on phones; users can select higher quality.
