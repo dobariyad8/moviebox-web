@@ -355,7 +355,9 @@ function browserCompatibleURL(url){
  try{return new URL(url).protocol==="https:"}catch{return false}
 }
 function setWatchStatus(msg){$("#watch-status").textContent=msg}
+let playbackAttempt=0;
 function haltVideo(){
+ playbackAttempt++;
  const v=$("#watch-video");v.pause();
  if(playerHls){playerHls.destroy();playerHls=null}
  v.removeAttribute("src");v.load();v.hidden=true;
@@ -411,35 +413,65 @@ async function browserPlaybackURL(url,capabilities){
 }
 async function playInBrowser(){
  const source=playerSource;
- if(!source||!browserCanTry(selectedUrl,source)){setWatchStatus("This source cannot be played directly by the secure browser player.");return}
- const info=movieLinkInfo(selectedUrl);
- if(info.expired){setWatchStatus("This signed movie link appears expired. Press Find sources for a fresh URL, then select a newly returned source.");return}
- if(source.needsHeaders&&browserCompatibleURL(selectedUrl)){
-  setWatchStatus("Trying direct HTTPS playback. This provider lists extra headers that a browser cannot supply; playback may be blocked by the media host.");
+ if(!source||!browserCanTry(selectedUrl,source)){
+  setWatchStatus("This source cannot be played directly by the browser. Select another source or use VLC.");
+  return;
  }
- const video=$("#watch-video");
- haltVideo();video.hidden=false;
+ const info=movieLinkInfo(selectedUrl);
+ if(info.expired){
+  setWatchStatus("This signed link appears expired. Choose Find sources to request a new one.");
+  return;
+ }
+ const chosenURL=selectedUrl,video=$("#watch-video");
+ haltVideo();
+ const attempt=playbackAttempt;
+ video.hidden=false;
  $("#watch-fullscreen").disabled=false;
+ $("#watch-play").disabled=true;
+ setWatchStatus("Opening source in MovieBox…");
  try{
-  const playbackURL=await browserPlaybackURL(selectedUrl,source);
+  const playbackURL=await browserPlaybackURL(chosenURL,source);
+  if(attempt!==playbackAttempt||!$("#watch-dialog").open)return;
   if(isHlsStream(playbackURL)&&window.Hls?.isSupported()){
    playerHls=new window.Hls({enableWorker:true,maxBufferLength:35});
    playerHls.on(window.Hls.Events.ERROR,(_,event)=>{
-    if(event.fatal)setWatchStatus("HLS failed to load. The server may block CORS, or the source may be unavailable. Try another source or VLC.");
+    if(attempt!==playbackAttempt||!event.fatal)return;
+    const detail=event.type===window.Hls.ErrorTypes.MEDIA_ERROR?
+     "This browser couldn't decode the HLS video. Try a different quality or VLC.":
+     "The HLS stream couldn't load. The host may block cross-origin access, or the link may have expired.";
+    setWatchStatus(detail);
    });
-   playerHls.on(window.Hls.Events.MANIFEST_PARSED,()=>video.play().catch(err=>{
-    setWatchStatus(err.name==="NotAllowedError"?"Press Play on the video to start.":"The video could not start: "+err.message);
-   }));
+   playerHls.on(window.Hls.Events.MANIFEST_PARSED,()=>{
+    if(attempt!==playbackAttempt)return;
+    video.play().catch(err=>{
+     if(attempt!==playbackAttempt)return;
+     setWatchStatus(err.name==="NotAllowedError"?
+      "Tap the Play control in the video to begin on this device.":
+      "Could not start HLS playback: "+err.message);
+    });
+   });
    playerHls.attachMedia(video);
    playerHls.loadSource(playbackURL);
-   setWatchStatus("Loading movie in the built-in HLS player…");
+   setWatchStatus("Loading HLS movie in MovieBox…");
   }else{
    video.src=playbackURL;video.load();
-   await video.play();
-   setWatchStatus("Playing directly in MovieBox. Use the video controls for seeking and volume.");
+   try{
+    await video.play();
+    if(attempt===playbackAttempt)setWatchStatus("Playing inside MovieBox.");
+   }catch(err){
+    if(attempt!==playbackAttempt)return;
+    if(err.name==="NotAllowedError"){
+     setWatchStatus("Tap Play on the video to start. Your browser blocked automatic playback.");
+    }else if(err.name!=="AbortError"){
+     setWatchStatus("Browser playback couldn't start. The link may be unavailable, require provider headers, or use an unsupported codec. Try another source.");
+    }
+   }
   }
  }catch(err){
-  setWatchStatus(err?.name==="NotAllowedError"?"Press Play in the video controls.":"Browser playback failed: "+(err.message||"Unsupported or unavailable source.")+" Try another source or VLC.");
+  if(attempt!==playbackAttempt)return;
+  setWatchStatus("Browser playback unavailable: "+(err.message||"Check source access.")+" Try another source or VLC.");
+ }finally{
+  if(attempt===playbackAttempt)$("#watch-play").disabled=false;
  }
 }
 async function movieFullscreen(){
@@ -672,9 +704,12 @@ $("#watch-fullscreen").addEventListener("click",movieFullscreen);
 $("#watch-vlc").addEventListener("click",openWatchVLC);
 $("#desktop-vlc-setup").hidden=!/Windows NT/i.test(navigator.userAgent);
 $("#watch-video").addEventListener("error",()=>{
- if(!selectedUrl)return;
+ if(!selectedUrl||$("#watch-video").hidden)return;
  const info=movieLinkInfo(selectedUrl);
- setWatchStatus(info.expired?"This signed movie link appears expired. Choose Find sources for a fresh one.":info.hevc?"H.265/HEVC movie couldn't play. This browser or device may not support its codec, or the link may be unavailable. Try another H.264 source or VLC.":"Browser could not play this source. Check link validity and browser codec support, or try another source.");
+ setWatchStatus(info.expired?"This signed movie link appears expired. Choose Find sources for a fresh one.":info.hevc?"The H.265/HEVC video could not load. Try a different codec or source.":"Video failed to load. The source may be expired, blocked by its host, or incompatible with your browser. Select another source.");
+});
+$("#watch-video").addEventListener("playing",()=>{
+ if(selectedUrl)setWatchStatus("Playing inside MovieBox. Use fullscreen or seek with the video controls.");
 });
 
 window.addEventListener("moviebox:remote-update",()=>{try{const v=JSON.parse(localStorage.getItem(STORE)||"{}");saved=v&&typeof v==="object"&&!Array.isArray(v)?v:{}}catch{saved={}}count();render()});
