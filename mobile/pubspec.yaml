@@ -1,0 +1,18 @@
+name: moviebox_mobile
+description: Private Android and iOS companion for the MovieBox Web media library.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.6.0
+  supabase_flutter: ^2.18.3
+  flutter_vlc_player: ^7.4.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
