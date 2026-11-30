@@ -93,6 +93,20 @@ impl RecentFeed {
   }
   Ok(out)
  }
+ async fn wikipedia_bollywood(&self,today:NaiveDate)->Result<Vec<Candidate>,String>{
+  // Public Wikipedia category membership is only evidence of a title/year,
+  // not an exact theatrical release date. Keep release_date absent.
+  let url=format!("https://en.wikipedia.org/w/api.php?action=query&list=categorymembers&cmtitle=Category%3A{}_Hindi-language_films&cmtype=page&cmlimit=40&cmsort=timestamp&cmdir=desc&format=json",today.year());
+  let doc=self.fetch(&url).await?;
+  let mut out=vec![];
+  for item in doc["query"]["categorymembers"].as_array().into_iter().flatten(){
+   let name=item["title"].as_str().unwrap_or("").trim();
+   if name.len()<2||name.starts_with("List of ")||name.contains("Category:"){continue}
+   out.push(Candidate{title:name.to_string(),year:today.year(),kind:"movie",
+    release_date:None,source:"wikipedia"});
+  }
+  Ok(out)
+ }
  async fn tvmaze(&self,category:&str,today:NaiveDate)->Result<Vec<Candidate>,String>{
   if !matches!(category,"series"|"indian-series"){return Ok(vec![])}
   let country=if category=="indian-series"{"IN"}else{"US"};
@@ -134,6 +148,12 @@ impl RecentFeed {
    match self.cinemeta(category,today).await{
     Ok(items)=>{if !items.is_empty(){providers.push("cinemeta")};candidates.extend(items)}
     Err(e)=>tracing::warn!("Cinemeta metadata unavailable: {e}"),
+   }
+   if category=="bollywood"&&candidates.len()<8{
+    match self.wikipedia_bollywood(today).await{
+     Ok(items)=>{if !items.is_empty(){providers.push("wikipedia")};candidates.extend(items)}
+     Err(e)=>tracing::warn!("Wikipedia Bollywood metadata unavailable: {e}"),
+    }
    }
    if candidates.len()<8&&matches!(category,"series"|"indian-series"){
     match self.tvmaze(category,today).await{
