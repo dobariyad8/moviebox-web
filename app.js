@@ -1,6 +1,42 @@
 (() => {
 "use strict";
 const KEY="moviebox-web-data-v1";
+const progressModule=import("./watch-progress.js");
+let progressRenderId=0;
+async function fillContinueWatching(){
+ const target=document.querySelector("#moviebox-resume-shelf");
+ if(!target)return;
+ const call=++progressRenderId;
+ try{
+  const {listProgress}=await progressModule;
+  const rows=(await listProgress()).filter(x=>!x.completed&&Number(x.position_seconds)>=15
+   &&(!Number(x.duration_seconds)||Number(x.duration_seconds)-Number(x.position_seconds)>15))
+   .sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,8);
+  if(call!==progressRenderId||!target.isConnected)return;
+  if(!rows.length){target.hidden=true;return}
+  const cards=rows.map(p=>{
+   const image=trustedPoster(p.poster_url);
+   const searchHref="discover.html?progress="+encodeURIComponent(p.provider+":"+p.media_id)
+    +"&watch=1&season="+encodeURIComponent(p.season)+"&episode="+encodeURIComponent(p.episode);
+   const time=Math.floor(Number(p.position_seconds)/60);
+   const fraction=Number(p.duration_seconds)>0?Math.max(0,Math.min(100,
+    Math.round(Number(p.position_seconds)/Number(p.duration_seconds)*100))):0;
+   const episode=p.media_type==="series"?" · S"+p.season+" E"+p.episode:"";
+   return '<a class="resume-card" href="'+esc(searchHref)+'" aria-label="Resume '+esc(p.title)+'">'+
+    '<div class="resume-art">'+(image?'<img src="'+esc(image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'▶')+
+    '</div><div class="resume-info"><strong>'+esc(p.title)+'</strong><span>Resume at '+time+'m'+episode+
+    '</span><div class="resume-track"><i style="width:'+fraction+'%"></i></div></div></a>';
+  }).join("");
+  target.innerHTML='<div class="home-section-heading"><div><h2>Continue Watching</h2>'+
+   '<p>Resume movies and episodes across your signed-in devices.</p></div></div>'+
+   '<div class="resume-grid">'+cards+'</div>';
+  target.hidden=false;
+ }catch(e){
+  if(target.isConnected&&call===progressRenderId){target.hidden=true;console.warn("Playback progress unavailable",e)}
+ }
+}
+window.addEventListener("moviebox:progress-updated",()=>{if(document.querySelector("#moviebox-resume-shelf"))fillContinueWatching()});
+
 const emptyData=()=>({items:[],favorites:[],history:[]});
 let data;
 try { data=Object.assign(emptyData(),JSON.parse(localStorage.getItem(KEY)||"{}")); } catch {data=emptyData();}
@@ -71,7 +107,8 @@ function homeDashboard(items){
  h+='<div class="home-shortcuts"><a href="discover.html"><span class="home-shortcut-icon">⌕</span><span><strong>Discover titles</strong><small>Movies & series</small></span><b>↗</b></a><a href="live-tv.html"><span class="home-shortcut-icon">▣</span><span><strong>Live television</strong><small>Channels worldwide</small></span><b>↗</b></a><a href="live-tv.html#guide"><span class="home-shortcut-icon">▦</span><span><strong>TV guide</strong><small>Now & next schedules</small></span><b>↗</b></a><button data-action="open-add"><span class="home-shortcut-icon">＋</span><span><strong>Add media</strong><small>Your own streams</small></span><b>↗</b></button></div>';
  const count=data.items.length;
  h+='<div class="home-metrics"><div><strong>'+count+'</strong><span>Library items</span></div><div><strong>'+savedTitles.length+'</strong><span>Saved movie titles shown</span></div><div><strong>'+liveFavorites.length+'</strong><span>Live favorites shown</span></div><div><strong>'+data.history.length+'</strong><span>Recent plays</span></div></div>';
- if(recent.length)h+=homeSection("Continue watching","Recently opened from your personal library.","#history","View history",grid(recent));
+ h+='<section class="home-section" id="moviebox-resume-shelf" hidden></section>';
+ if(recent.length)h+=homeSection("Recently played media","Recently opened from your personal library.","#history","View history",grid(recent));
  if(savedTitles.length)h+=homeSection("Your movie watchlist","Titles you've saved while exploring MovieBox.","discover.html","Discover more",'<div class="home-title-grid">'+savedTitles.map(homeTitleCard).join("")+'</div>');
  else h+=homeSection("Find your next favorite","Search the MovieBox catalog and save titles to your watchlist.","discover.html","Explore titles",'<div class="home-feature-strip"><span>✦</span><div><strong>Your watchlist starts here</strong><p>Explore movies and series, open details, and save the ones you like.</p></div><a class="home-button-primary" href="discover.html">Discover titles →</a></div>');
  if(liveFavorites.length)h+=homeSection("Favorite live channels","Quick access to channels you've saved on this device.","live-tv.html","All live channels",'<div class="home-live-grid">'+liveFavorites.slice(0,8).map(homeLiveCard).join("")+'</div>');
@@ -116,6 +153,7 @@ function render(){
   }else h+=grid(items);
  }
  $("#content").innerHTML=h;
+ if(route==="home")fillContinueWatching();
 }
 function go(r){route=names[r]?r:"home";filter="All";query="";$("#search").value="";location.hash=route;render();scrollTo({top:0,behavior:"smooth"});}
 function modal(title,body){$("#dialog-title").textContent=title;$("#dialog-body").innerHTML=body;$("#modal-layer").classList.remove("hidden");document.body.style.overflow="hidden";}
