@@ -160,10 +160,20 @@ async function getDetails(x){
  const id=key(x);
  const cached=detailMemory.get(id);
  if(cached&&Date.now()-cached.savedAt<DETAILS_CACHE_TTL)return cached.data;
- const response=await requestJSON("/api/details?provider="+encodeURIComponent(x.provider)+"&id="+encodeURIComponent(x.id));
- const data=response.item||{};
- storeDetails(id,data);
- return data;
+ try{
+  const response=await requestJSON("/api/details?provider="+encodeURIComponent(x.provider)+"&id="+encodeURIComponent(x.id));
+  const data=response.item;
+  if(!data||typeof data!=="object"||Array.isArray(data)||!Object.keys(data).length){
+   throw Error("MovieBox returned no details for this title.");
+  }
+  storeDetails(id,data);
+  return data;
+ }catch(error){
+  // A previously verified details record is better than an empty modal
+  // during temporary provider downtime. Watch Now still fetches fresh sources.
+  if(cached?.data&&Object.keys(cached.data).length)return cached.data;
+  throw error;
+ }
 }
 function trailerUrl(details){
  const raw=String(details?.trailer_url||details?.trailer?.url||"");
