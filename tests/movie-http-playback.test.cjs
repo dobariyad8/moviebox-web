@@ -43,7 +43,7 @@ test("unsafe URL schemes and embedded credentials are rejected",()=>{
  assert.equal(validStream("http://user:pass@media.example.org/video.mp4"),false);
 });
 test("browser HTTP playback never directly points video to insecure source",()=>{
- assert.match(code,/fetch\(API\+"\/api\/playback\/prepare"/);
+ assert.match(code,/authorizedSourceRequest\("\/api\/playback\/prepare"/);
  assert.match(code,/video\.src=playbackURL/);
  assert.match(code,/if\(browserCompatibleURL\(url\)\)return url/);
 });
