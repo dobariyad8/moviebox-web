@@ -42,3 +42,15 @@ test("details remain responsive on iPhone",()=>{
  assert.match(css,/@media\(max-width:550px\)/);
  assert.match(css,/\.detail-episode button/);
 });
+
+test("related buttons are registered and can reopen catalog titles",()=>{
+ assert.match(source,/for\(const item of recommendations\)suggestedItems\.set\(key\(item\),item\)/);
+ assert.match(source,/if\(related\)\{detail\(related\.dataset\.related\);return\}/);
+ assert.match(source,/if\(saved\[id\]\)delete saved\[id\];else saved\[id\]=selectedTitle/);
+});
+test("failed detail requests preserve retry identity and fallback to cached metadata",()=>{
+ assert.match(source,/selectedTitle=x;selectedDetails=null/);
+ assert.match(source,/if\(cached\?\.data&&Object\.keys\(cached\.data\)\.length\)return cached\.data/);
+ assert.match(source,/throw Error\("MovieBox returned no details for this title\."\)/);
+ assert.match(source,/detailMemory\.delete\(key\(selectedTitle\)\);detail\(key\(selectedTitle\)\)/);
+});
