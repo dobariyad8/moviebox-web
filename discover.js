@@ -181,8 +181,8 @@ function trailerUrl(details){
  return "";
 }
 function relatedTitles(title,details){
- const sameType=Object.values(saved).concat(Array.from(suggestedItems.values()))
-  .filter(x=>x&&x.id&&key(x)!==key(title)&&x.type===title.type);
+ const sameType=Object.values(saved).concat(Array.from(suggestedItems.values()),results)
+  .filter(x=>x&&x.id&&key(x)!==key(title)&&x.type===title.type&&x.provider===title.provider);
  const unique=new Map();
  for(const item of sameType)if(!unique.has(key(item)))unique.set(key(item),item);
  return Array.from(unique.values()).slice(0,6);
@@ -203,9 +203,10 @@ function renderDetails(x,details){
     (episodes.length?'':'<p class="detail-muted">Episodes have not been listed by MovieBox.</p>')+'</div></details>';
   }).join("")+'</div></section>':"";
  const recommendations=relatedTitles(x,details);
+ for(const item of recommendations)suggestedItems.set(key(item),item);
  const more=recommendations.length?'<section class="detail-related"><h3>More from your saved & discovered titles</h3>'+
   '<div class="detail-related-list">'+recommendations.map(item=>'<button type="button" data-related="'+esc(key(item))+'">'+
-   (item.image?'<img src="'+esc(validImage(item.image))+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span>▶</span>')+
+   (validImage(item.image)?'<img src="'+esc(validImage(item.image))+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span>▶</span>')+
    '<span>'+esc(item.title)+'</span></button>').join("")+'</div></section>':"";
  return '<div class="detail-layout"><div class="detail-poster">'+(image?'<img referrerpolicy="no-referrer" src="'+esc(image)+'" alt="">':'<div class="detail-image-fallback">▶</div>')+
   '</div><div class="detail-info"><div class="detail-meta">'+esc(x.type)+' · '+esc(details.year||x.year)+
@@ -224,6 +225,7 @@ function renderDetails(x,details){
 async function detail(id,goStraightToWatch=false){
  const x=findItem(id);if(!x)return;
  const call=++detailSequence;
+ selectedTitle=x;selectedDetails=null;
  $("#detail-title").textContent=x.title;
  const box=$("#detail-content");
  box.innerHTML='<p class="form-help">Loading MovieBox details…</p>';
