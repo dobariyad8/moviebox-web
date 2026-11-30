@@ -1,7 +1,7 @@
 //! Zero-paid-key discovery feed. Only returns release metadata, never video URLs.
 use std::{collections::{HashMap,HashSet},env,sync::Arc,time::{Duration,Instant}};
 use axum::{extract::{Query,State},http::StatusCode,response::{IntoResponse,Response},Json};
-use chrono::{NaiveDate,Utc};
+use chrono::{Datelike,NaiveDate,Utc};
 use serde::{Deserialize,Serialize};
 use serde_json::{Value,json};
 use tokio::sync::Mutex;
@@ -31,7 +31,6 @@ impl RecentFeed {
  pub fn new()->Self{
   let client=reqwest::Client::builder()
    .timeout(Duration::from_secs(12))
-   .redirect(reqwest::redirect::Policy::none())
    .build().expect("Recent feed HTTP client");
   Self{client,cache:Arc::new(Mutex::new(HashMap::new())),
    tmdb:env::var("TMDB_READ_ACCESS_TOKEN").ok().filter(|s|s.len()>20)}
