@@ -27,6 +27,41 @@ struct Candidate{
 fn error(status:StatusCode,message:&str)->Response{
  (status,Json(json!({"error":{"message":message}}))).into_response()
 }
+// Dated editorial fallback for 2026 Indian releases. These are release metadata
+// candidates, NOT MovieBox availability or media stream claims. The date cutoff
+// keeps this safety net from presenting stale titles indefinitely.
+fn indian_fallback(category:&str,today:NaiveDate)->Vec<Candidate>{
+ if today<NaiveDate::from_ymd_opt(2026,10,1).unwrap()
+     ||today>NaiveDate::from_ymd_opt(2027,2,28).unwrap(){return vec![]}
+ let rows:&[(&str,&str)]=match category{
+  "bollywood"=>&[
+   ("Gunmaaster G9","2026-11-27"),
+   ("Yeh Prem Mol Liya","2026-11-27"),
+   ("Party Animals","2026-11-20"),
+   ("Pratap","2026-11-20"),
+   ("Parivarik Manuranjan","2026-11-13"),
+   ("Blind Game","2026-11-11"),
+   ("Ramayana: Rise of Legend","2026-11-05"),
+   ("Nakhrewaalii","2026-10-30"),
+   ("Gajab Raat","2026-10-23"),
+  ],
+  "indian-series"=>&[
+   ("Dhindora","2026-11-20"),
+   ("Akka","2026-10-30"),
+   ("Varam","2026-10-22"),
+   ("Matargashti","2026-10-21"),
+   ("Dupahiya","2026-10-01"),
+  ],
+  _=>&[]
+ };
+ rows.iter().filter_map(|(title,date)|{
+  let day=NaiveDate::parse_from_str(date,"%Y-%m-%d").ok()?;
+  if day>today||day<today-chrono::Duration::days(160){return None}
+  Some(Candidate{title:(*title).to_string(),year:day.year(),
+   kind:if category=="bollywood"{"movie"}else{"series"},
+   release_date:Some(day.to_string()),source:"editorial_fallback"})
+ }).collect()
+}
 impl RecentFeed {
  pub fn new()->Self{
   let client=reqwest::Client::builder()
@@ -162,6 +197,12 @@ impl RecentFeed {
      Err(e)=>tracing::warn!("TVmaze metadata unavailable: {e}"),
     }
    }
+  }
+  if candidates.is_empty()&&matches!(category,"bollywood"|"indian-series"){
+   // Strictly bounded, pre-verified-date fallback while upstream public
+   // Indian metadata sources are unavailable (e.g. Wikimedia 429).
+   let items=indian_fallback(category,today);
+   if !items.is_empty(){providers.push("editorial_fallback");candidates.extend(items)}
   }
   let mut seen=HashSet::new();
   candidates.retain(|item|{
