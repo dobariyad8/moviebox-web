@@ -1,0 +1,46 @@
+name: Build unsigned MovieBox iOS app on cloud Mac
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-unsigned:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create iOS host project on macOS
+        working-directory: mobile
+        run: flutter create --platforms=ios --project-name=moviebox_mobile --org=com.moviebox.personal .
+      - name: Configure native iOS media transport
+        working-directory: mobile
+        run: python3 tool/configure_ios.py
+      - name: Resolve dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Remove Flutter's generated template test
+        working-directory: mobile
+        run: rm -f test/widget_test.dart
+      - name: Run Flutter unit tests
+        working-directory: mobile
+        run: flutter test
+      - name: Compile unsigned iOS device app
+        working-directory: mobile
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA for later private signing
+        working-directory: mobile
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/
+          zip -qr MovieBox-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moviebox-ios-unsigned-needs-signing
+          path: mobile/build/ios/iphoneos/MovieBox-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
