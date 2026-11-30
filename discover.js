@@ -110,10 +110,24 @@ function render(){
  $("#next-page").disabled=lastCount===0;
 }
 async function requestJSON(path, signal){
- const response=await fetch(API+path,{headers:{Accept:"application/json"},signal});
- const body=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(body.error?.message||"API error "+response.status);
- return body;
+ const controller=new AbortController();
+ let timedOut=false;
+ const abort=()=>controller.abort();
+ if(signal?.aborted)controller.abort();
+ else signal?.addEventListener("abort",abort,{once:true});
+ const timeout=setTimeout(()=>{timedOut=true;controller.abort()},18000);
+ try{
+  const response=await fetch(API+path,{headers:{Accept:"application/json"},signal:controller.signal});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(body.error?.message||"API error "+response.status);
+  return body;
+ }catch(error){
+  if(timedOut)throw new Error("The MovieBox server took too long to respond. Try again.");
+  throw error;
+ }finally{
+  clearTimeout(timeout);
+  signal?.removeEventListener("abort",abort);
+ }
 }
 async function search(q,targetPage=1){
  q=q.trim();if(q.length<2){clearSearchResults();return;}
