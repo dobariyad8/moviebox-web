@@ -191,6 +191,35 @@ class _TitlePageState extends State<TitlePage>{
   await Navigator.push(context,MaterialPageRoute(builder:(_)=>NativePlayerPage(
    api:widget.api,title:details??widget.title,stream:choice,season:season,episode:episode)));
  }
+ Widget _episodeSelectors(MovieTitle item){
+  final wantedSeason=season<=0?1:season,wantedEpisode=episode<=0?1:episode;
+  final seasons=List<SeasonInfo>.from(item.seasons);
+  if(!seasons.any((s)=>s.number==wantedSeason)){
+   seasons.insert(0,SeasonInfo(wantedSeason,[EpisodeInfo(wantedEpisode,'')]));
+  }
+  final selected=seasons.firstWhere((s)=>s.number==wantedSeason);
+  final episodes=List<EpisodeInfo>.from(selected.episodes);
+  if(!episodes.any((x)=>x.number==wantedEpisode)){
+   episodes.insert(0,EpisodeInfo(wantedEpisode,'Saved episode'));
+  }
+  return Wrap(spacing:12,runSpacing:10,children:[
+   DropdownButton<int>(value:wantedSeason,
+    items:seasons.map((x)=>DropdownMenuItem(value:x.number,
+      child:Text('Season ${x.number}'))).toList(),
+    onChanged:(value){if(value==null)return;setState((){
+      season=value;
+      final selected=seasons.firstWhere((s)=>s.number==value);
+      episode=selected.episodes.isEmpty?1:selected.episodes.first.number;
+      sources=[];
+    });}),
+   DropdownButton<int>(value:wantedEpisode,
+    items:episodes.map((x)=>DropdownMenuItem(value:x.number,
+      child:Text('Episode ${x.number}'))).toList(),
+    onChanged:(value){if(value!=null)setState((){
+      season=wantedSeason;episode=value;sources=[];
+    });}),
+  ]);
+ }
  @override Widget build(BuildContext context){
   final item=details??widget.title;
   return Scaffold(appBar:AppBar(title:Text(item.title,maxLines:1,overflow:TextOverflow.ellipsis)),
@@ -206,19 +235,7 @@ class _TitlePageState extends State<TitlePage>{
     if(loading)const LinearProgressIndicator(),
     if(item.description.isNotEmpty)Text(item.description),
     const SizedBox(height:16),
-    if(item.isSeries)Wrap(spacing:12,runSpacing:10,children:[
-     DropdownButton<int>(value:season==0?null:season,hint:const Text('Season'),
-      items:item.seasons.map((x)=>DropdownMenuItem(value:x.number,child:Text('Season ${x.number}'))).toList(),
-      onChanged:(value){if(value==null)return;setState((){
-       season=value;final selected=item.seasons.where((s)=>s.number==value).first;
-       episode=selected.episodes.isEmpty?1:selected.episodes.first.number;sources=[];
-      });}),
-     DropdownButton<int>(value:episode==0?null:episode,hint:const Text('Episode'),
-      items:(item.seasons.where((s)=>s.number==season).isEmpty? <EpisodeInfo>[]:
-       item.seasons.firstWhere((s)=>s.number==season).episodes)
-       .map((x)=>DropdownMenuItem(value:x.number,child:Text('Episode ${x.number}'))).toList(),
-      onChanged:(value){if(value!=null)setState((){episode=value;sources=[];});}),
-    ]),
+    if(item.isSeries)_episodeSelectors(item),
     if(error!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),
      child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
     FilledButton.icon(onPressed:loading||loadingSources?null:_loadSources,
