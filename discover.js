@@ -254,12 +254,17 @@ async function loadRecommendationCategory(category,generation,force=false){
  else renderRecommendationSection(category,[],true);
  let candidates;
  try{candidates=await fetchReleaseCandidates(category,generation)}
- catch{
+ catch(error){
   if(generation!==recommendationSequence)return;
   if(!prior.length){
    const area=$("#reco-"+category);area.replaceChildren();
    const msg=document.createElement("p");msg.className="explore-reco-empty";
-   msg.textContent="Recent releases couldn't load right now. Tap Refresh to try again.";
+   const message=String(error?.message||"");
+   msg.textContent=/(?:404|not found)/i.test(message)?
+    "The recent-release feed isn't available on the backend yet. Retry once the backend deploy is live.":
+    /(?:abort|timeout|network|failed to fetch)/i.test(message)?
+    "The release feed couldn't connect. The movie catalog may be starting up or temporarily offline. Try Refresh shortly.":
+    "The release feed returned an error: "+(message.slice(0,150)||"unavailable")+". Try Refresh shortly.";
    area.appendChild(msg);
   }
   return;
