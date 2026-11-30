@@ -1,5 +1,6 @@
 mod auth;
 mod gateway;
+mod recent;
 use std::{env, net::SocketAddr, sync::Arc};
 use axum::{
     extract::{Query, State},
@@ -222,6 +223,8 @@ async fn main() {
     if !stream_lookup_enabled{warn!("Source lookup disabled: set ENABLE_STREAM_LOOKUP=true to enable for signed-in users")}
     let media_gateway = gateway::Gateway::new(verifier);
     if media_gateway.allow.is_empty(){warn!("HTTP media gateway disabled: configure MEDIA_PROXY_ALLOWED_HOSTS with authorized hosts")}
+    let recent_feed=recent::RecentFeed::new();
+    let recent_routes=Router::new().route("/api/recent",get(recent::recent)).with_state(recent_feed);
     let media_routes = Router::new()
         .route("/api/playback/prepare",post(gateway::prepare))
         .route("/api/playback/file/{token}",get(gateway::file))
@@ -233,6 +236,7 @@ async fn main() {
         .route("/api/details", get(details))
         .route("/api/streams", get(streams))
         .merge(media_routes)
+        .merge(recent_routes)
         .layer(CorsLayer::new().allow_origin(allow_origin)
             .allow_methods([axum::http::Method::GET,axum::http::Method::POST])
             .allow_headers([header::AUTHORIZATION, header::ACCEPT, header::CONTENT_TYPE, header::RANGE]))
