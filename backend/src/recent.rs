@@ -35,22 +35,23 @@ fn indian_fallback(category:&str,today:NaiveDate)->Vec<Candidate>{
      ||today>NaiveDate::from_ymd_opt(2027,2,28).unwrap(){return vec![]}
  let rows:&[(&str,&str)]=match category{
   "bollywood"=>&[
-   ("Gunmaaster G9","2026-11-27"),
-   ("Yeh Prem Mol Liya","2026-11-27"),
-   ("Party Animals","2026-11-20"),
-   ("Pratap","2026-11-20"),
-   ("Parivarik Manuranjan","2026-11-13"),
-   ("Blind Game","2026-11-11"),
-   ("Ramayana: Rise of Legend","2026-11-05"),
-   ("Nakhrewaalii","2026-10-30"),
+   // Prioritize broadly recognizable catalog titles, then less-known new films.
+   ("Ramayana: Part 1","2026-11-05"),
    ("Gajab Raat","2026-10-23"),
+   ("Nakhrewaalii","2026-10-30"),
+   ("Pratap","2026-11-20"),
+   ("Blind Game","2026-11-11"),
+   ("Yeh Prem Mol Liya","2026-11-27"),
+   ("Gunmaaster G9","2026-11-27"),
+   ("Party Animals","2026-11-20"),
+   ("Parivarik Manuranjan","2026-11-13"),
   ],
   "indian-series"=>&[
-   ("Dhindora","2026-11-20"),
    ("Akka","2026-10-30"),
-   ("Varam","2026-10-22"),
-   ("Matargashti","2026-10-21"),
+   ("Dhindora","2026-11-20"),
    ("Dupahiya","2026-10-01"),
+   ("Matargashti","2026-10-21"),
+   ("Varam","2026-10-22"),
   ],
   _=>&[]
  };
