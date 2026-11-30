@@ -41,3 +41,16 @@
  body:has(dialog[open]) .mb-mobile-nav,body:has(.player-layer:not(.hidden)) .mb-mobile-nav{display:none}
 }
 @media(max-width:375px){.mb-mobile-header{padding-left:11px;padding-right:11px}.mb-mobile-brand{font-size:16px;gap:7px}.mb-brand-mark{width:27px;height:27px}.mb-mobile-actions{gap:6px}.mb-mobile-add,.mb-mobile-account{width:32px;height:32px}.mb-mobile-tab{font-size:9px}}
+
+/* Phase 5 — mobile resilience, keyboard comfort and touch accessibility */
+.mb-connection-status{position:sticky;top:0;z-index:75;text-align:center;background:#433047;color:#ffe8eb;padding:9px 16px;font-size:12px;font-weight:650;line-height:1.4}
+.mb-connection-status[hidden]{display:none!important}
+@media(max-width:700px){
+ .mb-mobile-nav{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+ .mb-mobile-tab{min-height:48px}
+ .mb-mobile-add,.mb-mobile-account{min-height:36px;flex-shrink:0}
+ .mb-mobile-nav a:focus-visible,.mb-mobile-header a:focus-visible,.mb-mobile-header button:focus-visible{outline:2px solid #d0b8ff;outline-offset:-2px}
+ body:has(input:focus) .mb-mobile-nav,body:has(textarea:focus) .mb-mobile-nav,body:has(select:focus) .mb-mobile-nav{visibility:hidden;pointer-events:none}
+ .mb-offline .mb-mobile-header{border-bottom-color:#6b4a62}
+}
+@media(prefers-reduced-motion:reduce){.mb-mobile-nav,.mb-mobile-header{scroll-behavior:auto;transition:none!important}}
