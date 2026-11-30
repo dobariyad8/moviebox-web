@@ -122,21 +122,109 @@ async function search(q,targetPage=1){
  }catch(e){if(e.name==="AbortError"||call!==seq)return;results=[];$("#results").innerHTML='<div class="discover-message">Search failed: '+esc(e.message)+'. Retry shortly if Render is starting up.</div>';status("MovieBox API could not complete the search.");$("#pager").hidden=true;}
 }
 function findItem(id){return results.find(x=>key(x)===id)||saved[id]||suggestedItems.get(id)}
+async const DETAILS_CACHE_TTL=6*60*60*1000;
+const DETAILS_CACHE_KEY="moviebox-details-cache-v1";
+let detailSequence=0;
+let pendingEpisodeSelection=null;
+const detailMemory=new Map();
+try{
+ const cache=JSON.parse(localStorage.getItem(DETAILS_CACHE_KEY)||"{}");
+ for(const [k,entry] of Object.entries(cache)){
+  if(entry&&Date.now()-entry.savedAt<DETAILS_CACHE_TTL&&entry.data&&typeof entry.data==="object")detailMemory.set(k,entry);
+ }
+}catch{}
+function storeDetails(id,details){
+ const entry={savedAt:Date.now(),data:details};
+ detailMemory.set(id,entry);
+ try{
+  const values=Array.from(detailMemory.entries()).filter(([,x])=>Date.now()-x.savedAt<DETAILS_CACHE_TTL).slice(-24);
+  localStorage.setItem(DETAILS_CACHE_KEY,JSON.stringify(Object.fromEntries(values)));
+ }catch{}
+}
+async function getDetails(x){
+ const id=key(x);
+ const cached=detailMemory.get(id);
+ if(cached&&Date.now()-cached.savedAt<DETAILS_CACHE_TTL)return cached.data;
+ const response=await requestJSON("/api/details?provider="+encodeURIComponent(x.provider)+"&id="+encodeURIComponent(x.id));
+ const data=response.item||{};
+ storeDetails(id,data);
+ return data;
+}
+function trailerUrl(details){
+ const raw=String(details?.trailer_url||details?.trailer?.url||"");
+ if(!raw)return "";
+ try{
+  const u=new URL(raw);
+  if(u.protocol!=="https:")return "";
+  if(["www.youtube.com","youtube.com","m.youtube.com"].includes(u.hostname)){
+   if(u.pathname!=="/watch")return "";
+   const id=u.searchParams.get("v")||"";
+   return /^[A-Za-z0-9_-]{11}$/.test(id)?"https://www.youtube.com/watch?v="+id:"";
+  }
+  if(u.hostname==="youtu.be"&&/^\/[A-Za-z0-9_-]{11}$/.test(u.pathname))return "https://www.youtube.com/watch?v="+u.pathname.slice(1);
+ }catch{}
+ return "";
+}
+function relatedTitles(title,details){
+ const sameType=Object.values(saved).concat(Array.from(suggestedItems.values()))
+  .filter(x=>x&&x.id&&key(x)!==key(title)&&x.type===title.type);
+ const unique=new Map();
+ for(const item of sameType)if(!unique.has(key(item)))unique.set(key(item),item);
+ return Array.from(unique.values()).slice(0,6);
+}
+function renderDetails(x,details){
+ const genres=Array.isArray(details.genres)?details.genres:[],
+  seasons=Array.isArray(details.seasons)?details.seasons:[],
+  image=validImage(details.poster_url||x.image);
+ const cast=Array.isArray(details.cast)?details.cast.map(actor=>typeof actor==="string"?actor:actor?.name).filter(x=>typeof x==="string"&&x.trim()).slice(0,10):[];
+ const trailer=trailerUrl(details);
+ const seasonHtml=seasons.length?'<section class="detail-episodes"><h3>Seasons & episodes</h3>'+
+  '<div class="detail-seasons">'+seasons.map((season,i)=>{
+   const episodes=Array.isArray(season.episodes)?season.episodes:[];
+   return '<details'+(i===0?' open':'')+'><summary>Season '+esc(season.number)+' · '+episodes.length+' episodes</summary>'+
+    '<div class="detail-episode-list">'+episodes.map(ep=>
+     '<div class="detail-episode"><span>Episode '+esc(ep.number)+(ep.title?' · '+esc(ep.title):'')+'</span>'+
+     '<button type="button" data-watch-season="'+esc(season.number)+'" data-watch-episode="'+esc(ep.number)+'">▶ Watch</button></div>').join("")+
+    (episodes.length?'':'<p class="detail-muted">Episodes have not been listed by MovieBox.</p>')+'</div></details>';
+  }).join("")+'</div></section>':"";
+ const recommendations=relatedTitles(x,details);
+ const more=recommendations.length?'<section class="detail-related"><h3>More from your saved & discovered titles</h3>'+
+  '<div class="detail-related-list">'+recommendations.map(item=>'<button type="button" data-related="'+esc(key(item))+'">'+
+   (item.image?'<img src="'+esc(validImage(item.image))+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span>▶</span>')+
+   '<span>'+esc(item.title)+'</span></button>').join("")+'</div></section>':"";
+ return '<div class="detail-layout"><div class="detail-poster">'+(image?'<img referrerpolicy="no-referrer" src="'+esc(image)+'" alt="">':'<div class="detail-image-fallback">▶</div>')+
+  '</div><div class="detail-info"><div class="detail-meta">'+esc(x.type)+' · '+esc(details.year||x.year)+
+   (details.imdb_rating?' · ★ '+esc(details.imdb_rating):'')+'</div>'+
+   (details.tagline?'<h3>'+esc(clean(details.tagline))+'</h3>':'')+
+   '<p>'+esc(clean(details.description)||"No description available.")+'</p>'+
+   (genres.length?'<div class="detail-tags">'+genres.slice(0,8).map(g=>'<span>'+esc(g)+'</span>').join("")+'</div>':'')+
+   (details.duration?'<p class="detail-muted">Duration: '+esc(details.duration)+'</p>':'')+
+   (cast.length?'<p class="detail-muted"><strong>Cast:</strong> '+cast.map(esc).join(", ")+'</p>':'')+
+   '<div class="detail-primary-actions"><button class="discover-button" type="button" id="watch-now">▶ Watch Now</button>'+
+   (trailer?'<a class="detail-trailer" href="'+esc(trailer)+'" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>':'')+
+   '<button type="button" class="detail-save" id="detail-save">'+(saved[key(x)]?'♥ Saved':'♡ Save')+'</button></div>'+
+   '<p class="form-help">Sources require your MovieBox login. Availability and codec support vary.</p></div></div>'+
+   seasonHtml+more;
+}
 async function detail(id,goStraightToWatch=false){
  const x=findItem(id);if(!x)return;
+ const call=++detailSequence;
  $("#detail-title").textContent=x.title;
  const box=$("#detail-content");
- box.innerHTML='<p class="form-help">Fetching details from MovieBox…</p>';
- if(!goStraightToWatch)$("#detail").showModal();
+ box.innerHTML='<p class="form-help">Loading MovieBox details…</p>';
+ if(!goStraightToWatch&&!$("#detail").open)$("#detail").showModal();
  try{
-  const data=await requestJSON("/api/details?provider="+encodeURIComponent(x.provider)+"&id="+encodeURIComponent(x.id));
-  if(!goStraightToWatch&&!$("#detail").open)return;
-  const d=data.item||{},genres=Array.isArray(d.genres)?d.genres:[],seasons=Array.isArray(d.seasons)?d.seasons:[],image=validImage(d.poster_url||x.image);
-  const seasonHtml=seasons.length?'<h3>Seasons & episodes</h3><div class="season-list">'+seasons.map(s=>'<details><summary>Season '+esc(s.number)+' · '+(Array.isArray(s.episodes)?s.episodes.length:0)+' episodes</summary><ul>'+(Array.isArray(s.episodes)?s.episodes.map(ep=>'<li>Episode '+esc(ep.number)+': '+esc(ep.title||"Untitled")+'</li>').join(""):"")+'</ul></details>').join("")+'</div>':"";
+  const d=await getDetails(x);
+  if(call!==detailSequence||(!goStraightToWatch&&!$("#detail").open))return;
   selectedTitle=x;selectedDetails=d;
-  if(goStraightToWatch){openWatch(true);return;}
-  box.innerHTML='<div class="detail-layout"><div>'+(image?'<img referrerpolicy="no-referrer" src="'+esc(image)+'" alt="">':"")+'</div><div><div class="detail-meta">'+esc(x.type)+' · '+esc(d.year||x.year)+(d.imdb_rating?' · ★ '+esc(d.imdb_rating):"")+'</div>'+(d.tagline?'<h3>'+esc(d.tagline)+'</h3>':"")+'<p>'+esc(clean(d.description)||"No description available.")+'</p><p>'+esc(genres.join(", "))+(d.duration?" · "+esc(d.duration):"")+'</p>'+seasonHtml+'<button class="discover-button" type="button" id="watch-now">▶ Watch Now · Choose source</button><p class="form-help">Source lookup uses your MovieBox login. Playback availability and codec support vary by source.</p></div></div>';
- }catch(e){if(goStraightToWatch){status("Could not open Watch Now: "+e.message);return;}box.innerHTML='<p>Could not load provider details: '+esc(e.message)+'</p>';}
+  if(goStraightToWatch){openWatch(true);return}
+  box.innerHTML=renderDetails(x,d);
+ }catch(e){
+  if(call!==detailSequence)return;
+  if(goStraightToWatch){status("Could not open Watch Now: "+e.message);return}
+  box.innerHTML='<p class="detail-muted">Could not load details: '+esc(e.message)+'</p>'+
+   '<button type="button" id="detail-retry">Try again</button>';
+ }
 }
 
 // Explore shelves are verified against the live MovieBox-TUI search catalog.
@@ -590,14 +678,16 @@ function openWatch(autoFind=false){
   $("#watch-episode-selectors").append(ls,le);
   refresh();
   const params=new URLSearchParams(location.search);
-  if(params.has("progress")){
-   const wantedSeason=params.get("season"),wantedEpisode=params.get("episode");
+  if(params.has("progress")||pendingEpisodeSelection){
+   const wantedSeason=pendingEpisodeSelection?.season||params.get("season");
+   const wantedEpisode=pendingEpisodeSelection?.episode||params.get("episode");
    if(wantedSeason&&Array.from(season.options).some(o=>o.value===wantedSeason)){
     season.value=wantedSeason;refresh();
     if(wantedEpisode&&Array.from(episode.options).some(o=>o.value===wantedEpisode))episode.value=wantedEpisode;
    }
   }
  }
+ pendingEpisodeSelection=null;
  setWatchStatus("Your MovieBox account authorizes source lookup automatically. No separate token required.");
  resumeMessage(null);
  $("#watch-dialog").showModal();
@@ -748,7 +838,25 @@ function openWatchVLC(){
   window.location.href=launch;
  }
 }
-$("#detail-content").addEventListener("click",e=>{if(e.target.closest("#watch-now"))openWatch()});
+$("#detail-content").addEventListener("click",e=>{
+ const episode=e.target.closest("[data-watch-season][data-watch-episode]");
+ if(episode){
+  pendingEpisodeSelection={season:episode.dataset.watchSeason,episode:episode.dataset.watchEpisode};
+  openWatch(true);return;
+ }
+ const related=e.target.closest("[data-related]");
+ if(related){detail(related.dataset.related);return}
+ if(e.target.closest("#watch-now")){pendingEpisodeSelection=null;openWatch();return}
+ if(e.target.closest("#detail-save")){
+  const id=key(selectedTitle);
+  if(saved[id])delete saved[id];else saved[id]=selectedTitle;
+  save();e.target.closest("#detail-save").textContent=saved[id]?"♥ Saved":"♡ Save";
+  return;
+ }
+ if(e.target.closest("#detail-retry")&&selectedTitle){
+  detailMemory.delete(key(selectedTitle));detail(key(selectedTitle));
+ }
+});
 $("#watch-close").addEventListener("click",watchClose);
 $("#watch-dialog").addEventListener("cancel",e=>{e.preventDefault();watchClose()});
 $("#load-sources").addEventListener("click",loadSources);
