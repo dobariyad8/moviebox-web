@@ -15,8 +15,8 @@ test("movie and series source lookup no longer asks for manual API token",()=>{
 test("MovieBox session is obtained from shared Supabase client",()=>{
  assert.match(source,/import\("\.\/cloud-sync\.js"\)/);
  assert.match(source,/client\.auth\.getSession\(\)/);
- assert.match(source,/const token=await accountAccessToken\(\)/);
- assert.match(source,/Authorization":"Bearer "\+token/);
+ assert.match(source,/const token=await accountAccessToken\(attempt===1\)/);
+ assert.match(source,/"Authorization":"Bearer "\+token/);
 });
 test("backend validates each stream listing against verified Supabase session",()=>{
  assert.match(backend,/state\.session_verifier\.verify\(&headers\)\.await/);
@@ -32,4 +32,11 @@ test("HTTP gateway uses same verified account session",()=>{
 test("source resolver stays disabled until server operator enables it",()=>{
  assert.match(backend,/ENABLE_STREAM_LOOKUP/);
  assert.match(backend,/if !state\.stream_lookup_enabled/);
+});
+
+test("401 recovery refreshes session once and preserves server errors",()=>{
+ assert.match(source,/for\(let attempt=0;attempt<2;attempt\+\+\)/);
+ assert.match(source,/if\(response.status===401&&attempt===0\)continue/);
+ assert.match(source,/client\.auth\.refreshSession\(\)/);
+ assert.match(source,/payload\.error\?\.message/);
 });
