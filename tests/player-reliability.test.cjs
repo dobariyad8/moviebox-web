@@ -10,7 +10,7 @@ function functionBlock(from,to){
 }
 test("source scoring favors direct HTTPS H264 over incompatible HEVC",()=>{
  const part=functionBlock("function sourceScore(","function orderSources(");
- const sourceScore=new Function("hevcSupport","isHlsStream",part+"return sourceScore")(()=>false,()=>false);
+ const sourceScore=new Function("preferredQuality","hevcSupport","isHlsStream",part+"return sourceScore")("",()=>false,()=>false);
  const base={url:"https://example.com/movie.mp4",browserReady:true,expired:false,needsHeaders:false,hevc:false,codec:"H264",quality:"720p"};
  const hevc={...base,hevc:true,codec:"HEVC"};
  assert.ok(sourceScore(base)>sourceScore(hevc));
@@ -30,4 +30,11 @@ test("video player survives autoplay policy and rejects stale playback attempts"
  assert.match(js,/if\(attempt!==playbackAttempt\|\|!\$\("#watch-dialog"\)\.open\)return/);
  assert.match(js,/playerHls\.destroy\(\)/);
  assert.match(js,/Hls\.ErrorTypes\.MEDIA_ERROR/);
+});
+
+test("user-selected quality is saved without treating automatic selection as a preference",()=>{
+ assert.match(js,/const QUALITY_PREF_KEY="moviebox-quality-preference-v1"/);
+ assert.match(js,/if\(preferredQuality&&source\.quality\.toLowerCase\(\)===preferredQuality\.toLowerCase\(\)\)score\+=40/);
+ assert.match(js,/btn\.addEventListener\("click",\(\)=>chooseStream\(url,card,capabilities,source\.quality\)\)/);
+ assert.match(js,/if\(userQuality\)\{preferredQuality=userQuality;/);
 });
