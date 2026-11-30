@@ -40,3 +40,4 @@ jobs:
       - run: node --test tests/player-reliability.test.cjs
       - run: node --test tests/recent-feed.test.cjs
       - run: node --test tests/watch-progress.test.cjs
+      - run: node --test tests/detail-experience.test.cjs
