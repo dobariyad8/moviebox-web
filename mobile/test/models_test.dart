@@ -39,4 +39,37 @@ void main(){
   expect(sources.first.playable,true);
   expect(sources.last.playable,false);
  });
+ test('unknown t query parameter does not block playable media',(){
+  final sources=StreamChoice.fromReleases([
+   {'quality':'1080p','mirrors':[
+    {'resolver_url':'https://cdn.example.com/v.mp4?t=1000000001'},
+   ]}
+  ]);
+  expect(sources.single.expired,false);
+  expect(sources.single.playable,true);
+ });
+ test('VLC-supported User-Agent and Referer headers are retained',(){
+  final sources=StreamChoice.fromReleases([
+   {'quality':'720p','mirrors':[
+    {'resolver_url':'https://cdn.example.com/v.mp4','headers':[
+     {'name':'User-Agent','value':'MovieBox/1.0'},
+     {'name':'Referer','value':'https://example.com/watch'},
+    ]}
+   ]}
+  ]);
+  expect(sources.single.playable,true);
+  expect(sources.single.httpUserAgent,'MovieBox/1.0');
+  expect(sources.single.httpReferrer,'https://example.com/watch');
+ });
+ test('unsupported Authorization headers are still blocked',(){
+  final sources=StreamChoice.fromReleases([
+   {'quality':'1080p','mirrors':[
+    {'resolver_url':'https://cdn.example.com/v.mp4','headers':{
+     'Authorization':'Bearer private-token'
+    }}
+   ]}
+  ]);
+  expect(sources.single.requiresHeaders,true);
+  expect(sources.single.playable,false);
+ });
 }
