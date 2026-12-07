@@ -22,8 +22,16 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
  @override void initState(){
   super.initState();
   WidgetsBinding.instance.addObserver(this);
+  final httpOptions=<String>[
+   if(widget.stream.httpUserAgent.isNotEmpty)
+    VlcHttpOptions.httpUserAgent(widget.stream.httpUserAgent),
+   if(widget.stream.httpReferrer.isNotEmpty)
+    VlcHttpOptions.httpReferrer(widget.stream.httpReferrer),
+   VlcHttpOptions.httpReconnect(true),
+  ];
   controller=VlcPlayerController.network(widget.stream.url.toString(),
-   autoPlay:true,hwAcc:HwAcc.auto,options:VlcPlayerOptions());
+   autoPlay:true,hwAcc:HwAcc.auto,
+   options:VlcPlayerOptions(http:VlcHttpOptions(httpOptions)));
   controller.addListener(_playerChanged);
   _loadResume();
   ticker=Timer.periodic(const Duration(seconds:5),(_)=>_tick());
@@ -49,7 +57,9 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
    controller.seekTo(target).then((_){if(mounted)setState(()=>notice='Resumed at ${target.inMinutes}m');})
     .catchError((_){if(mounted)setState(()=>notice='This stream cannot seek to the saved position.');});
   }
-  if(mounted)setState((){});
+  if(v.hasError){
+   if(mounted)setState(()=>notice='VLC could not play this source. Refresh sources and try again.');
+  }else if(mounted)setState((){});
  }
  void _tick(){
   if(closed)return;
@@ -164,6 +174,13 @@ class _NativePlayerPageState extends State<NativePlayerPage> with WidgetsBinding
       ]),
       const SizedBox(height:12),
       Text(notice,style:Theme.of(context).textTheme.bodySmall),
+      if(v.hasError)...[
+       const SizedBox(height:8),
+       Text('Playback failed: ${v.errorDescription}',
+        style:const TextStyle(color:Colors.orangeAccent)),
+       TextButton.icon(onPressed:()=>Navigator.of(context).pop(true),
+        icon:const Icon(Icons.refresh),label:const Text('Refresh sources')),
+      ],
       const SizedBox(height:8),
       const Text('Some providers block or expire streams. VLC supports more formats than a browser, but it cannot bypass missing access rights or DRM.'),
      ])),
