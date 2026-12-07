@@ -204,15 +204,14 @@ class _TitlePageState extends State<TitlePage>{
   finally{if(mounted)setState(()=>loadingSources=false);}
  }
  void _choose(StreamChoice choice)async{
-  if(choice.expired){ScaffoldMessenger.of(context).showSnackBar(
-   const SnackBar(content:Text('This link expired. Refresh sources.')));return;}
   if(choice.requiresHeaders){
    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text(
-     'This source requires provider headers. The first native build cannot pass them to VLC. Select another source.')));
+     'This source needs HTTP headers the embedded VLC player cannot forward. Select another source.')));
    return;
   }
-  await Navigator.push(context,MaterialPageRoute(builder:(_)=>NativePlayerPage(
+  final refresh=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>NativePlayerPage(
    api:widget.api,title:details??widget.title,stream:choice,season:season,episode:episode)));
+  if(refresh==true&&mounted)await _loadSources();
  }
  Widget _episodeSelectors(MovieTitle item){
   final wantedSeason=season<=0?1:season,wantedEpisode=episode<=0?1:episode;
@@ -267,7 +266,7 @@ class _TitlePageState extends State<TitlePage>{
     const SizedBox(height:10),
     ...sources.map((source)=>Card(child:ListTile(
      title:Text('${source.quality} · ${source.label}'),
-     subtitle:Text([source.language,source.expired?'Expired':source.requiresHeaders?'Requires provider headers':
+     subtitle:Text([source.language,source.requiresHeaders?'Unsupported provider headers':
        source.url.scheme.toUpperCase()].where((s)=>s.isNotEmpty).join(' · ')),
      trailing:const Icon(Icons.play_arrow),onTap:()=>_choose(source),
     ))),
