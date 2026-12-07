@@ -47,10 +47,12 @@ class EpisodeInfo {
 }
 class StreamChoice {
   const StreamChoice({required this.url,required this.label,required this.quality,
-    this.language='',this.requiresHeaders=false,this.expired=false});
+    this.language='',this.requiresHeaders=false,this.expired=false,
+    this.httpUserAgent='',this.httpReferrer=''});
   final Uri url;final String label,quality,language;
   final bool requiresHeaders,expired;
-  bool get playable => !expired && !requiresHeaders;
+  final String httpUserAgent,httpReferrer;
+  bool get playable => !requiresHeaders;
   // No blind acceptance of URL schemes such as file:, content: or javascript:.
   static Uri? networkUri(Object? value) {
     if(value is! String)return null;
@@ -73,19 +75,47 @@ class StreamChoice {
         final mirror=Map<String,dynamic>.from(item);
         final uri=networkUri(mirror['resolver_url']);
         if(uri==null||!seen.add(uri.toString()))continue;
-        final headers=mirror['headers'];
-        final needsHeaders=headers is Map ? headers.isNotEmpty : headers is List && headers.isNotEmpty;
-        final t=int.tryParse(uri.queryParameters['t']??'');
-        final expired=t!=null&&t>1000000000&&
-          DateTime.fromMillisecondsSinceEpoch(t*1000).isBefore(DateTime.now());
+        // The HTTP options of flutter_vlc_player support User-Agent and Referer.
+        // Do not silently discard other required headers (for example cookies or
+        // authorization), which cannot be safely forwarded by this native build.
+        final rawHeaders=mirror['headers'];
+        final pairs=<MapEntry<String,String>>[];
+        if(rawHeaders is Map){
+          for(final entry in rawHeaders.entries){
+            pairs.add(MapEntry('${entry.key}','${entry.value}'));
+          }
+        }else if(rawHeaders is List){
+          for(final entry in rawHeaders){
+            if(entry is Map && entry['name'] is String && entry['value'] is String){
+              pairs.add(MapEntry(entry['name'] as String,entry['value'] as String));
+            }else{
+              pairs.add(const MapEntry('', ''));
+            }
+          }
+        }else if(rawHeaders!=null){
+          pairs.add(const MapEntry('', ''));
+        }
+        var unsupported=false,userAgent='',referrer='';
+        for(final pair in pairs){
+          final key=pair.key.trim().toLowerCase(),value=pair.value.trim();
+          // Reject newlines so provider data cannot inject additional options.
+          if(value.isEmpty||value.contains('\\r')||value.contains('\\n')){
+            unsupported=true;continue;
+          }
+          if(key=='user-agent')userAgent=value;
+          else if(key=='referer'||key=='referrer')referrer=value;
+          else unsupported=true;
+        }
+        // A query parameter named 't' has no standardized expiration meaning.
+        // Only a failed playback request can confirm that this URL is unusable.
         result.add(StreamChoice(url:uri,label:'${mirror['label'] ?? release['filename'] ?? 'Source'}',
           quality:'${release['quality'] ?? 'Auto'}', language:'${release['language'] ?? ''}',
-          requiresHeaders:needsHeaders,expired:expired));
+          requiresHeaders:unsupported,httpUserAgent:userAgent,httpReferrer:referrer));
       }
     }
-    // Prefer fresh HTTPS with no provider-specific request headers.
+    // Prefer HTTPS and sources supported by this native player.
     result.sort((a,b){
-      int score(StreamChoice s)=>(s.expired?-1000:0)+(s.requiresHeaders?-500:0)+
+      int score(StreamChoice s)=>(s.requiresHeaders?-500:0)+
         (s.url.scheme=='https'?100:0)+(s.quality.toLowerCase().contains('720')?10:0);
       return score(b).compareTo(score(a));
     });
