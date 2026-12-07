@@ -99,7 +99,7 @@ class StreamChoice {
         for(final pair in pairs){
           final key=pair.key.trim().toLowerCase(),value=pair.value.trim();
           // Reject newlines so provider data cannot inject additional options.
-          if(value.isEmpty||value.contains('\\r')||value.contains('\\n')){
+          if(value.isEmpty||value.contains(RegExp(r'[\r\n]'))){
             unsupported=true;continue;
           }
           if(key=='user-agent')userAgent=value;
