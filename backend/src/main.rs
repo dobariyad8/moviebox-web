@@ -10,10 +10,11 @@ use axum::{
     Json, Router,
 };
 use moviebox_tui::{
-    providers::{ProviderKind, ReleaseProvider},
+    providers::{ProviderKind, ReleaseProvider, ResolutionIntent},
     service::MovieBoxService,
 };
 use serde::Deserialize;
+use std::time::Duration;
 use serde_json::{json, Value};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::{info, warn};
@@ -44,6 +45,17 @@ struct StreamQuery {
     provider: Option<String>,
     season: Option<usize>,
     episode: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolveRequest {
+    id: String,
+    provider: String,
+    season: usize,
+    episode: usize,
+    release_index: usize,
+    mirror_index: usize,
 }
 
 #[derive(Debug)]
@@ -198,6 +210,83 @@ async fn streams(
     })))
 }
 
+async fn resolve_source(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(q): Json<ResolveRequest>,
+) -> ApiResult {
+    if !state.stream_lookup_enabled {
+        return Err(ApiError(StatusCode::NOT_IMPLEMENTED, "stream_resolution_disabled",
+            "Source resolution is disabled by the server operator.".into()));
+    }
+    state.session_verifier.verify(&headers).await.map_err(|e|
+        ApiError(e.status(), "invalid_session", e.message().into())
+    )?;
+    validate_id(&q.id)?;
+    validate_episode_selection(q.season, q.episode)?;
+    if q.provider != "fourkhdhub" {
+        return Err(bad_request("Server-side resolution currently supports 4KHDHub only."));
+    }
+    // The caller supplies only a catalog id and selection indexes, never a URL.
+    // This prevents the endpoint becoming an arbitrary URL fetch/proxy service.
+    if q.release_index >= 50 || q.mirror_index >= 20 {
+        return Err(bad_request("Release or mirror selection is out of range."));
+    }
+    let client = state.service.fourk_client.as_ref().ok_or_else(|| {
+        ApiError(StatusCode::SERVICE_UNAVAILABLE, "provider_unavailable", "4KHDHub is unavailable".into())
+    })?;
+    let releases = tokio::time::timeout(Duration::from_secs(16),
+        ReleaseProvider::episode_streams(client, &q.id, q.season, q.episode)
+    ).await.map_err(|_|ApiError(StatusCode::GATEWAY_TIMEOUT,"provider_timeout",
+        "Timed out refreshing 4KHDHub releases.".into()))?
+    .map_err(|e| {
+        warn!("4KHDHub source listing failed: {e}");
+        ApiError(StatusCode::BAD_GATEWAY, "provider_error", "Could not retrieve 4KHDHub releases.".into())
+    })?;
+    let mut release = releases.get(q.release_index)
+        .ok_or_else(||bad_request("Selected release is no longer available. Refresh sources."))?.clone();
+    let mirror = release.mirrors.get(q.mirror_index)
+        .ok_or_else(||bad_request("Selected mirror is no longer available. Refresh sources."))?.clone();
+    release.mirrors = vec![mirror];
+
+    let resolved = tokio::time::timeout(Duration::from_secs(23),
+        client.resolve_release(&release, ResolutionIntent::Playback)
+    ).await.map_err(|_|ApiError(StatusCode::GATEWAY_TIMEOUT, "resolver_timeout",
+        "The source resolver timed out. Try another source.".into()))?
+    .map_err(|e| {
+        warn!("4KHDHub source resolution failed: {e}");
+        ApiError(StatusCode::BAD_GATEWAY, "resolver_error",
+            "This mirror did not produce a playable source. Try another mirror.".into())
+    })?;
+    let url = reqwest::Url::parse(&resolved.url).map_err(|_|ApiError(
+        StatusCode::BAD_GATEWAY,"resolver_error","The resolver returned an invalid media URL.".into()))?;
+    if !matches!(url.scheme(), "http"|"https") || url.host_str().is_none()
+       || !url.username().is_empty() || url.password().is_some() {
+        return Err(ApiError(StatusCode::BAD_GATEWAY, "resolver_error",
+            "The resolver returned an unsupported media URL.".into()));
+    }
+    // Do not return request headers or cookies to the web client. The current
+    // external VLC launcher cannot forward provider-specific headers.
+    let needs_headers = !resolved.headers.is_empty();
+    let is_dash = url.path().to_ascii_lowercase().ends_with(".mpd")
+        || url.path().contains("/dash/");
+    Ok(Json(json!({
+        "provider": "fourkhdhub",
+        "url": resolved.url,
+        "label": resolved.source_label,
+        "needs_headers": needs_headers,
+        "direct_file": !is_dash,
+        "requires_local_relay": is_dash,
+        "note": if is_dash {
+            "This DASH stream needs MovieBox-TUI's local relay. Resolving it on Render does not make it directly playable by VLC."
+        } else if needs_headers {
+            "Resolved a media URL, but its provider requires additional request headers that a browser VLC link cannot pass."
+        } else {
+            "Resolved media URL. Playback still depends on source availability and the device's VLC configuration."
+        }
+    })))
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(
@@ -235,6 +324,7 @@ async fn main() {
         .route("/api/search", get(search))
         .route("/api/details", get(details))
         .route("/api/streams", get(streams))
+        .route("/api/resolve", post(resolve_source))
         .merge(media_routes)
         .merge(recent_routes)
         .layer(CorsLayer::new().allow_origin(allow_origin)
@@ -270,6 +360,21 @@ mod tests {
         assert!(validate_episode_selection(0, 1).is_err());
         assert!(validate_episode_selection(1, 0).is_err());
         assert!(validate_episode_selection(101, 1).is_err());
+    }
+
+    #[test]
+    fn source_resolver_selection_rejects_unknown_fields() {
+        assert!(serde_json::from_value::<ResolveRequest>(json!({
+            "id":"a","provider":"fourkhdhub","season":0,"episode":0,
+            "release_index":0,"mirror_index":0,"url":"https://attacker.test"
+        })).is_err());
+    }
+
+    #[test]
+    fn source_resolver_request_needs_selection_indexes() {
+        assert!(serde_json::from_value::<ResolveRequest>(json!({
+            "id":"a","provider":"fourkhdhub","season":0,"episode":0
+        })).is_err());
     }
 
     #[test]
