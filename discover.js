@@ -832,14 +832,14 @@ function sourceScore(source){
 }
 function orderSources(releases){
  const list=[];
- for(const rel of releases){
-  for(const mirror of Array.isArray(rel.mirrors)?rel.mirrors:[]){
+ for(const [releaseIndex,rel] of releases.entries()){
+  for(const [mirrorIndex,mirror] of (Array.isArray(rel.mirrors)?rel.mirrors:[]).entries()){
    const url=String(mirror.resolver_url||"");
    if(!validStream(url))continue;
    const headers=Array.isArray(mirror.headers)?mirror.headers:[];
    const info=movieLinkInfo(url);
    const direct=mirror.direct_file===true,needsHeaders=headers.length>0;
-   list.push({rel,mirror,url,direct,needsHeaders,hevc:info.hevc,
+   list.push({rel,mirror,releaseIndex,mirrorIndex,url,direct,needsHeaders,hevc:info.hevc,
     expired:info.expired,codec:String(rel.codec||""),
     quality:String(rel.quality||""),browserReady:browserCanTry(url,{direct,needsHeaders})});
   }
@@ -865,9 +865,12 @@ function releaseRows(releases){
   sub.textContent=[source.codec,source.hevc?"H.265 / HEVC":null,rel.language,
    rel.size_bytes?Math.round(rel.size_bytes/1048576)+" MB":null,descriptor].filter(Boolean).join(" · ");
   info.append(title,sub);card.appendChild(info);
-  const btn=document.createElement("button");btn.type="button";btn.textContent="Select";
+  const btn=document.createElement("button");btn.type="button";
+  const needsResolution=selectedTitle?.provider==="fourkhdhub"&&(!direct||needsHeaders);
+  btn.textContent=needsResolution?"Resolve":"Select";
   const capabilities={direct,needsHeaders,browserReady:source.browserReady};
-  btn.addEventListener("click",()=>chooseStream(url,card,capabilities,source.quality));
+  btn.addEventListener("click",()=>needsResolution?
+   resolveFourkMirror(source,card,btn):chooseStream(url,card,capabilities,source.quality));
   card.appendChild(btn);dest.appendChild(card);
   if(!recommended&&sourceScore(source)>0)recommended={url,card,capabilities};
  });
@@ -878,6 +881,48 @@ function releaseRows(releases){
   recommended.card.querySelector("strong").append(" ",mark);
  }
  return {available:sources.length,browserReady,recommended:Boolean(recommended)};
+}
+async function resolveFourkMirror(source,card,button){
+ const title=selectedTitle;
+ if(!title||title.provider!=="fourkhdhub"||button.disabled)return;
+ const controller=sourceAbort;
+ if(!controller||controller.signal.aborted)return;
+ const isSeries=title.type==="TV Show";
+ const season=isSeries?Number($("#watch-season")?.value||1):0;
+ const episode=isSeries?Number($("#watch-episode")?.value||1):0;
+ const id=$("#watch-audio")?.value||title.id;
+ button.disabled=true;button.textContent="Resolving…";
+ setWatchStatus("Checking this 4KHDHub mirror for a playable video…");
+ try{
+  const resolved=await authorizedSourceRequest("/api/resolve",{
+   method:"POST",signal:controller.signal,
+   body:JSON.stringify({provider:"fourkhdhub",id,season,episode,
+    release_index:source.releaseIndex,mirror_index:source.mirrorIndex})
+  });
+  if(controller.signal.aborted||selectedTitle!==title||!$("#watch-dialog").open)return;
+  if(!validStream(resolved.url))throw Error("The resolver returned no usable HTTP/HTTPS video URL.");
+  const capabilities={
+   direct:resolved.direct_file===true&&!resolved.requires_local_relay,
+   needsHeaders:resolved.needs_headers===true,
+   browserReady:false,
+  };
+  capabilities.browserReady=browserCanTry(resolved.url,capabilities);
+  if(resolved.requires_local_relay){
+   button.textContent="Needs relay";
+   setWatchStatus(resolved.note||"This DASH stream needs a local relay like MovieBox-TUI's. The web app cannot play it directly.");
+   return;
+  }
+  chooseStream(resolved.url,card,capabilities,source.quality);
+  button.textContent="Selected";
+  setWatchStatus(resolved.note||"Media source resolved. Try playback if compatible.");
+ }catch(error){
+  if(error.name!=="AbortError"&&!controller.signal.aborted){
+   button.textContent="Retry resolve";
+   setWatchStatus("Source could not be resolved: "+String(error.message||error));
+  }
+ }finally{
+  button.disabled=false;
+ }
 }
 function chooseStream(url,card,capabilities,userQuality){
  if(userQuality){preferredQuality=userQuality;try{localStorage.setItem(QUALITY_PREF_KEY,userQuality)}catch{}}
