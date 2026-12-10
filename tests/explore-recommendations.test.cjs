@@ -86,3 +86,15 @@ test("results appear when searching or opening watchlist, hide when query cleare
  assert.match(discover,/if\(request\)\{request\.abort\(\);request=null\}/);
  assert.match(discover,/seq\+\+;/);
 });
+
+test("web search queries all existing providers without a selection dropdown",()=>{
+ for(const id of ["moviebox","fourkhdhub","dramachi","bdix_circleftp","bdix_dhakaflix"]){
+  assert.match(discover,new RegExp('"'+id+'"'));
+ }
+ assert.doesNotMatch(markup,/id="provider"/);
+ assert.match(discover,/Promise\.all\(SEARCH_PROVIDERS\.map\(fetchProvider\)\)/);
+ assert.match(discover,/mapped\.provider=id/);
+ assert.match(discover,/found\.set\(key\(mapped\),mapped\)/);
+ assert.match(discover,/const SEARCH_PROVIDER_TIMEOUT=11000/);
+ assert.match(discover,/Partial results/);
+});
