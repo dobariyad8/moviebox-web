@@ -38,3 +38,18 @@ test("user-selected quality is saved without treating automatic selection as a p
  assert.match(js,/btn\.addEventListener\("click",\(\)=>chooseStream\(url,card,capabilities,source\.quality\)\)/);
  assert.match(js,/if\(userQuality\)\{preferredQuality=userQuality;/);
 });
+
+test("VLC only launches verified direct sources without required headers or known expiration",()=>{
+ const block=functionBlock("function vlcURLReady(","function sourceScore(");
+ const vlcURLReady=new Function("validStream","movieLinkInfo",block+"return vlcURLReady;")(
+  u=>/^https?:\/\//.test(u),
+  u=>({expired:u.includes("expired")})
+ );
+ const direct={direct:true,needsHeaders:false};
+ assert.equal(vlcURLReady("https://media.example.com/movie.mp4",direct),true);
+ assert.equal(vlcURLReady("https://media.example.com/movie.mp4",{direct:true,needsHeaders:true}),false);
+ assert.equal(vlcURLReady("https://media.example.com/resolver",{direct:false,needsHeaders:false}),false);
+ assert.equal(vlcURLReady("https://media.example.com/movie.mp4?expired=1",direct),false);
+ assert.match(js,/\$\("#watch-vlc"\)\.disabled=!vlcURLReady\(url,capabilities\)/);
+ assert.match(js,/if\(!vlcURLReady\(selectedUrl,playerSource\)\)/);
+});

@@ -807,6 +807,11 @@ function openWatch(autoFind=false){
  $("#watch-dialog").showModal();
  if(autoFind)queueMicrotask(()=>{if($("#watch-dialog").open)loadSources()});
 }
+// External VLC launchers receive only a URL, not MovieBox-TUI's request headers.
+// Do not advertise resolver pages or header-bound media as ready-to-play VLC files.
+function vlcURLReady(url,capabilities){
+ return validStream(url)&&capabilities.direct===true&&!capabilities.needsHeaders&&!movieLinkInfo(url).expired;
+}
 function sourceScore(source){
  if(!source.browserReady||source.expired)return -1000;
  let score=0;
@@ -856,7 +861,7 @@ function releaseRows(releases){
   const sub=document.createElement("small");
   const descriptor=expired?"Signed link may be expired":source.browserReady?
    (url.startsWith("http:")?"Approved gateway required":needsHeaders?"Browser may be blocked by provider headers":"Browser playback supported by format"):
-   needsHeaders?"Provider requires extra headers":direct?"VLC or copy link":"Not verified as direct video";
+   needsHeaders?"Requires provider headers (URL alone may fail in VLC)":direct?"Direct file · VLC may work":"Resolver address · not a verified VLC video";
   sub.textContent=[source.codec,source.hevc?"H.265 / HEVC":null,rel.language,
    rel.size_bytes?Math.round(rel.size_bytes/1048576)+" MB":null,descriptor].filter(Boolean).join(" · ");
   info.append(title,sub);card.appendChild(info);
@@ -880,23 +885,24 @@ function chooseStream(url,card,capabilities,userQuality){
  selectedUrl=url;
  document.querySelectorAll(".source-row").forEach(x=>x.classList.remove("chosen"));
  card.classList.add("chosen");
- $("#watch-copy").disabled=false;$("#watch-vlc").disabled=false;
+ $("#watch-copy").disabled=false;
+ $("#watch-vlc").disabled=!vlcURLReady(url,capabilities);
  haltVideo();playerSource=capabilities;
  $("#watch-play").disabled=!capabilities.browserReady;
  $("#watch-fullscreen").disabled=true;
  const info=movieLinkInfo(url);
  if(info.expired){
-  setWatchStatus("This signed movie URL appears to have expired. Select Find sources to retrieve a fresh link; retrying the expired URL cannot fix it.");
- }else if(info.hevc&&!hevcSupport()){
-  setWatchStatus("This movie appears to use H.265/HEVC, which your browser may not decode. You can try Play in browser; otherwise choose an H.264 source or use VLC.");
- }else if(capabilities.browserReady){
-  setWatchStatus(capabilities.needsHeaders&&browserCompatibleURL(url)?"Try Play in browser. This HTTPS file lists provider request headers that the browser cannot add; the media server may reject playback.":url.startsWith("http:")?"HTTP media selected. Play in browser will request a secure link from your approved media gateway.":"This HTTPS source may play in MovieBox. Select Play in browser"+(isHlsStream(url)?" for HLS.":"."));
+  setWatchStatus("This URL appears expired. Open in VLC is disabled. Select Find sources to request a fresh link.");
  }else if(capabilities.needsHeaders){
-  setWatchStatus("This source requires additional request headers. You can copy its URL or try VLC, but it may not play without the required headers; browser playback is disabled.");
+  setWatchStatus("This source requires provider HTTP headers. Open in VLC is disabled because this website only passes the URL, not headers. Try another direct source or copy the URL for troubleshooting.");
  }else if(!capabilities.direct){
-  setWatchStatus("This source is not verified as a direct media file. VLC may follow its network URL, or it may require further resolution. Browser playback is disabled.");
+  setWatchStatus("This is a resolver address, not a verified direct media file. Open in VLC is disabled; choose a direct source instead.");
+ }else if(info.hevc&&!hevcSupport()){
+  setWatchStatus("H.265/HEVC may not decode in this browser. You can try a direct source in VLC if the host permits playback, or choose H.264.");
+ }else if(capabilities.browserReady){
+  setWatchStatus(url.startsWith("http:")?"HTTP media selected. Play in browser will request a secure link from your approved media gateway.":"This HTTPS source may play in MovieBox. Select Play in browser"+(isHlsStream(url)?" for HLS.":"."));
  }else{
-  setWatchStatus("HTTP source selected. Use Open in VLC or Copy URL. Browser playback is disabled on this HTTPS website.");
+  setWatchStatus("HTTP direct media selected. VLC may work if the host permits playback; Copy URL is also available. Browser playback is disabled on this HTTPS website.");
  }
 }
 async function loadSources(){
@@ -934,7 +940,11 @@ async function copyWatchURL(){
  catch{setWatchStatus("Clipboard unavailable. Use the browser share sheet or a different browser.");}
 }
 function openWatchVLC(){
- if(!selectedUrl)return;
+ if(!selectedUrl||!playerSource)return;
+ if(!vlcURLReady(selectedUrl,playerSource)){
+  setWatchStatus("This is not a verified, direct, header-free video URL. Choose a different source; VLC cannot receive the missing provider headers from this button.");
+  return;
+ }
  const ua=navigator.userAgent||"";
  if(/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)){
   $("#watch-instructions").textContent="If VLC does not launch, copy the URL and paste it into VLC's Network Stream option.";
