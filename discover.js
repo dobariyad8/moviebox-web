@@ -893,14 +893,14 @@ function chooseStream(url,card,capabilities,userQuality){
  const info=movieLinkInfo(url);
  if(info.expired){
   setWatchStatus("This URL appears expired. Open in VLC is disabled. Select Find sources to request a fresh link.");
- }else if(info.hevc&&!hevcSupport()){
-  setWatchStatus("This movie appears to use H.265/HEVC, which your browser may not decode. You can try Play in browser; otherwise choose an H.264 source or use VLC.");
- }else if(capabilities.browserReady){
-  setWatchStatus(capabilities.needsHeaders&&browserCompatibleURL(url)?"Try Play in browser. This HTTPS file lists provider request headers that the browser cannot add; the media server may reject playback.":url.startsWith("http:")?"HTTP media selected. Play in browser will request a secure link from your approved media gateway.":"This HTTPS source may play in MovieBox. Select Play in browser"+(isHlsStream(url)?" for HLS.":"."));
  }else if(capabilities.needsHeaders){
   setWatchStatus("This source requires provider HTTP headers. Open in VLC is disabled because this website only passes the URL, not headers. Try another direct source or copy the URL for troubleshooting.");
  }else if(!capabilities.direct){
   setWatchStatus("This is a resolver address, not a verified direct media file. Open in VLC is disabled; choose a direct source instead.");
+ }else if(info.hevc&&!hevcSupport()){
+  setWatchStatus("H.265/HEVC may not decode in this browser. You can try a direct source in VLC if the host permits playback, or choose H.264.");
+ }else if(capabilities.browserReady){
+  setWatchStatus(url.startsWith("http:")?"HTTP media selected. Play in browser will request a secure link from your approved media gateway.":"This HTTPS source may play in MovieBox. Select Play in browser"+(isHlsStream(url)?" for HLS.":"."));
  }else{
   setWatchStatus("HTTP direct media selected. VLC may work if the host permits playback; Copy URL is also available. Browser playback is disabled on this HTTPS website.");
  }
