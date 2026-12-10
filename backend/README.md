@@ -85,3 +85,35 @@ The frontend `discover.html` now offers Watch Now → Find sources → Select �
 **Limits:** The UI deliberately cannot replay requests that need special cookies, headers, short-lived signatures or a multi-step resolver. A listed mirror isn't a verified playback link. Some direct HTTP/HTTPS URLs still fail due to encoding, access restrictions, network access, or expiration. HTTP streams are intentionally not passed to the embedded player on an HTTPS website; use VLC or Copy URL instead. Browser support and VLC-app deep-link handling vary. The public API search/details routes are separate from source access; protect the service and avoid embedding secrets in shipped JavaScript.
 
 The code should be tested on target devices after deployment; the automated Rust CI currently checks compilation and unit tests, not end-to-end playback.
+
+
+## Authenticated 4KHDHub mirror resolution
+
+A selected 4KHDHub release can be resolved on the Rust server instead of
+sending its HubCloud/HubDrive landing page straight to VLC:
+
+```http
+POST /api/resolve
+Authorization: Bearer <signed-in MovieBox session token>
+Content-Type: application/json
+
+{"provider":"fourkhdhub","id":"<catalog id>","season":0,"episode":0,"release_index":0,"mirror_index":0}
+```
+
+- Requires the existing `ENABLE_STREAM_LOOKUP=true` operator setting and
+  normal signed-in account session; all existing source access restrictions remain.
+- The server **re-fetches releases** from the 4KHDHub provider and invokes the
+  pinned upstream MovieBox-TUI `FourKHdHubClient::resolve_release` with
+  `ResolutionIntent::Playback`. No arbitrary user-supplied URL is accepted.
+- Only an indexed provider-discovered mirror is resolved; selection indices are
+  bounded, and networking has bounded execution time.
+- Returns `url`, `direct_file`, `needs_headers`,
+  `requires_local_relay`, `label`, and a human-readable `note`.
+  Sensitive upstream HTTP request headers/cookies are **not** returned.
+- For signed DASH or header-dependent sources, resolving on Render is not
+  enough to replicate the local MovieBox-TUI StreamRelay; the web UI
+  explains these limitations rather than claiming VLC playback will work.
+- The URL may expire or remain blocked by upstream access restrictions. It
+  is not cached. It is retrieved only for an authenticated user request.
+- Other providers are not affected. Do not pass arbitrary URLs or media
+  authentication secrets in query strings.
