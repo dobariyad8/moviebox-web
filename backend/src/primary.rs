@@ -15,7 +15,7 @@ impl PrimaryApi {
   // Refuse unsafe schemes, embedded credentials, query strings, and hostless URLs.
   if url.scheme()!="https" || url.host_str().is_none()
     || !url.username().is_empty() || url.password().is_some()
-    || url.query().is_some() || url.fragment().is_some(){return None}
+    || url.query().is_some() || url.fragment().is_some() || url.path()!="/"{return None}
   let client=Client::builder().timeout(Duration::from_secs(9))
    .connect_timeout(Duration::from_secs(3)).redirect(reqwest::redirect::Policy::none())
    .build().ok()?;
@@ -48,6 +48,7 @@ impl PrimaryApi {
   Ok(items)
  }
  pub async fn details(&self,id:&str)->Result<Value,String>{
+  if !valid_subject_id(id){return Err("Primary API requires a numeric subject ID".into())}
   let doc=self.get(&format!("detail/{id}"),&[]).await?;
   if doc["title"].as_str().unwrap_or("").is_empty(){return Err("Primary details missing title".into())}
   let is_series=doc["type"].as_str()==Some("Series");
@@ -75,6 +76,7 @@ impl PrimaryApi {
    "genres":genres(&doc["genre"]),"seasons":seasons,"dubs":dubs}))
  }
  pub async fn streams(&self,id:&str,season:usize,episode:usize)->Result<Vec<Value>,String>{
+  if !valid_subject_id(id){return Err("Primary API requires a numeric subject ID".into())}
   let doc=self.get(&format!("api/stream/{id}"),&[
    ("se",season.to_string()),("ep",episode.to_string())]).await?;
   let sources=doc["streams"].as_array().ok_or("Primary API missing streams")?;
@@ -106,9 +108,10 @@ impl PrimaryApi {
   Ok(releases)
  }
 }
+fn valid_subject_id(id:&str)->bool{!id.is_empty()&&id.len()<=32&&id.bytes().all(|c|c.is_ascii_digit())}
 fn year(value:&Value)->String{
- let s=value.as_str().unwrap_or("");
- if s.len()>=4 && s[..4].chars().all(|c|c.is_ascii_digit()){s[..4].to_string()}else{String::new()}
+ let first_four=value.as_str().unwrap_or("").chars().take(4).collect::<String>();
+ if first_four.len()==4 && first_four.bytes().all(|c|c.is_ascii_digit()){first_four}else{String::new()}
 }
 fn genres(value:&Value)->Vec<String>{
  if let Some(items)=value.as_array(){return items.iter().filter_map(|v|v.as_str().map(str::to_owned)).collect()}
