@@ -39,4 +39,11 @@ void main(){
   expect(sources.first.playable,true);
   expect(sources.last.playable,false);
  });
+ test('provider IDs remain distinct for the same media ID',(){
+  final moviebox=MovieTitle.fromJson({'id':{'provider':'moviebox','value':'123'},'title':'Sample','media_type':'movie'});
+  final dramachi=MovieTitle.fromJson({'id':{'provider':'dramachi','value':'123'},'title':'Sample','media_type':'movie'});
+  expect(moviebox.key,'moviebox:123');
+  expect(dramachi.key,'dramachi:123');
+  expect(moviebox.key,isNot(dramachi.key));
+ });
 }

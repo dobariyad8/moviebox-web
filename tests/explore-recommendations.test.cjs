@@ -86,3 +86,11 @@ test("results appear when searching or opening watchlist, hide when query cleare
  assert.match(discover,/if\(request\)\{request\.abort\(\);request=null\}/);
  assert.match(discover,/seq\+\+;/);
 });
+
+test("Explore offers all already-supported MovieBox-TUI provider choices",()=>{
+ for(const id of ["moviebox","fourkhdhub","dramachi","bdix_circleftp","bdix_dhakaflix"]){
+  assert.match(markup,new RegExp('<option value="'+id+'">'));
+ }
+ assert.match(discover,/const cacheKey=searchCacheKey\(q,provider,page\)/);
+ assert.match(discover,/x\.id\?\.provider/);
+});
