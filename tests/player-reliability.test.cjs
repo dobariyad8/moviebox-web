@@ -35,7 +35,7 @@ test("video player survives autoplay policy and rejects stale playback attempts"
 test("user-selected quality is saved without treating automatic selection as a preference",()=>{
  assert.match(js,/const QUALITY_PREF_KEY="moviebox-quality-preference-v1"/);
  assert.match(js,/if\(preferredQuality&&source\.quality\.toLowerCase\(\)===preferredQuality\.toLowerCase\(\)\)score\+=40/);
- assert.match(js,/btn\.addEventListener\("click",\(\)=>chooseStream\(url,card,capabilities,source\.quality\)\)/);
+ assert.match(js,/resolveFourkMirror\(source,card,btn\):chooseStream\(url,card,capabilities,source\.quality\)/);
  assert.match(js,/if\(userQuality\)\{preferredQuality=userQuality;/);
 });
 
@@ -52,4 +52,15 @@ test("VLC only launches verified direct sources without required headers or know
  assert.equal(vlcURLReady("https://media.example.com/movie.mp4?expired=1",direct),false);
  assert.match(js,/\$\("#watch-vlc"\)\.disabled=!vlcURLReady\(url,capabilities\)/);
  assert.match(js,/if\(!vlcURLReady\(selectedUrl,playerSource\)\)/);
+});
+
+test("4KHub resolver is selected by catalog IDs, not arbitrary link input",()=>{
+ assert.match(js,/const needsResolution=selectedTitle\?\.provider==="fourkhdhub"&&\(!direct\|\|needsHeaders\)/);
+ assert.match(js,/resolveFourkMirror\(source,card,btn\)/);
+ assert.match(js,/authorizedSourceRequest\("\/api\/resolve"/);
+ assert.match(js,/release_index:source\.releaseIndex,mirror_index:source\.mirrorIndex/);
+ assert.match(js,/if\(resolved\.requires_local_relay\)/);
+ assert.match(js,/if\(!validStream\(resolved\.url\)\)/);
+ assert.match(js,/needsHeaders:resolved\.needs_headers===true/);
+ assert.match(js,/browserReady=browserCanTry\(resolved\.url,capabilities\)/);
 });
