@@ -35,7 +35,7 @@ test("video player survives autoplay policy and rejects stale playback attempts"
 test("user-selected quality is saved without treating automatic selection as a preference",()=>{
  assert.match(js,/const QUALITY_PREF_KEY="moviebox-quality-preference-v1"/);
  assert.match(js,/if\(preferredQuality&&source\.quality\.toLowerCase\(\)===preferredQuality\.toLowerCase\(\)\)score\+=40/);
- assert.match(js,/btn\.addEventListener\("click",\(\)=>chooseStream\(url,card,capabilities,source\.quality\)\)/);
+ assert.match(js,/resolveFourkMirror\(source,card,btn\):chooseStream\(url,card,capabilities,source\.quality\)/);
  assert.match(js,/if\(userQuality\)\{preferredQuality=userQuality;/);
 });
 
