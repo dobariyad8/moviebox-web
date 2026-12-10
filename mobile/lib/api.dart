@@ -34,8 +34,10 @@ class MovieBoxApi {
     }
     return body;
   }
-  Future<List<MovieTitle>> search(String query,{int page=1})async{
-    final result=await _get('/api/search',{'provider':'moviebox','query':query.trim(),'page':'$page'});
+  Future<List<MovieTitle>> search(String query,{int page=1,String provider='moviebox'})async{
+    const supported={'moviebox','fourkhdhub','dramachi','bdix_circleftp','bdix_dhakaflix'};
+    if(!supported.contains(provider))throw ArgumentError.value(provider,'provider','Unsupported provider');
+    final result=await _get('/api/search',{'provider':provider,'query':query.trim(),'page':'$page'});
     return (result['items'] is List? result['items'] as List:const [])
      .whereType<Map>().map((e)=>MovieTitle.fromJson(Map<String,dynamic>.from(e)))
      .where((x)=>x.id.isNotEmpty).toList();
