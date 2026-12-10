@@ -18,3 +18,14 @@ Remove-Item (Join-Path $env:LOCALAPPDATA 'MovieBoxWebVLC') -Recurse -Force
 ```
 
 For macOS/Linux, the same one-click behavior needs an OS-specific URL handler registered by the user. Until one is provided, use Copy URL in the web app and open the network URL in VLC.
+
+## VLC behavior compared to MovieBox-TUI
+
+The Windows launcher now supplies the same core VLC options as the upstream MovieBox-TUI player:
+`--no-one-instance --network-caching=3000 --file-caching=3000 --http-reconnect --adaptive-logic=predictive`.
+
+**Reinstall this helper to apply the change.** A website refresh does not modify an already-installed Windows protocol handler. Run the installer from the updated version of this repository, then restart the browser.
+
+**This is not full MovieBox-TUI playback parity.** MovieBox-TUI also forwards User-Agent/Referer and, for DASH, cookie-authenticated media, and streams requiring extra headers, starts a local StreamRelay process that prepares and serves the video. A browser-only custom protocol handler passing a URL cannot reproduce that behavior. A working local companion with permission checks would be necessary; do not embed sensitive headers, cookies or signed tokens in a public link or static script.
+
+If a video briefly opens VLC and then closes, try a verified direct file first. If it is a DASH manifest, provider-header-dependent URL, or requires a StreamRelay, the Windows URL-only launcher cannot guarantee playback. This behavior is not necessarily a VLC installation failure.
