@@ -4,12 +4,14 @@ const fs=require("node:fs");
 const path=require("node:path");
 const read=name=>fs.readFileSync(path.join(__dirname,"..",name),"utf8");
 const discover=read("discover.js"),mobile=read("mobile-nav.js"),mobileCss=read("mobile-nav.css"),css=read("discover.css");
-test("Explore short-lived search cache is keyed by provider, page and normalized query",()=>{
+test("Explore short-lived combined search cache is keyed by scope, page and normalized query",()=>{
  assert.match(discover,/const SEARCH_CACHE_TTL=2\*60\*1000/);
  assert.match(discover,/return provider\+"\|"\+page\+"\|"\+q\.toLocaleLowerCase\(\)/);
  assert.match(discover,/while\(searchCache\.size>16\)/);
  assert.match(discover,/if\(cached&&Date\.now\(\)-cached\.savedAt<SEARCH_CACHE_TTL\)/);
- assert.match(discover,/rememberSearch\(cacheKey,raw\)/);
+ assert.match(discover,/const cacheKey=searchCacheKey\(q,"all",page\)/);
+ assert.match(discover,/if\(!failures\)\{/);
+ assert.match(discover,/rememberSearch\(cacheKey,results\.map\(x=>\(\{/);
 });
 test("MovieBox API fetches time out and clean up abort listeners",()=>{
  assert.match(discover,/const controller=new AbortController\(\)/);
