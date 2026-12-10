@@ -914,6 +914,8 @@ async function resolveFourkMirror(source,card,button){
   }
   chooseStream(resolved.url,card,capabilities,source.quality);
   button.textContent="Selected";
+  const summary=card.querySelector("small");
+  if(summary)summary.textContent=(source.quality||"Source")+" · Resolved media"+(capabilities.needsHeaders?" · Provider headers required":" · Direct link");
   setWatchStatus(resolved.note||"Media source resolved. Try playback if compatible.");
  }catch(error){
   if(error.name!=="AbortError"&&!controller.signal.aborted){
