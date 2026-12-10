@@ -78,6 +78,9 @@ try{preferredQuality=localStorage.getItem(QUALITY_PREF_KEY)||""}catch{}
 
 const normalize=x=>({id:String(x.id?.value||""),provider:String(x.id?.provider||"moviebox"),title:String(x.title||"Untitled"),year:String(x.year||"—"),type:x.media_type==="series"?"TV Show":"Movie",image:validImage(x.poster_url),description:String(x.description||""),seasons:Array.isArray(x.seasons)?x.seasons:[],genres:Array.isArray(x.genres)?x.genres:[],rating:x.imdb_rating||"",duration:x.duration||""});
 const key=x=>x.provider+":"+x.id;
+const SEARCH_PROVIDERS=[["moviebox","MovieBox"],["fourkhdhub","4KHDHub"],["dramachi","Dramachi"],["bdix_circleftp","CircleFTP"],["bdix_dhakaflix","DhakaFlix"]];
+const SEARCH_PROVIDER_TIMEOUT=11000;
+const providerLabel=id=>SEARCH_PROVIDERS.find(p=>p[0]===id)?.[1]||id;
 function save(){try{localStorage.setItem(STORE,JSON.stringify(saved));window.dispatchEvent(new Event("moviebox:changed"))}catch{alert("Cannot save: browser storage is full.")}count();}
 function count(){$("#saved-count").textContent=Object.keys(saved).length}
 function status(message){$("#status").textContent=message}
@@ -102,8 +105,7 @@ function render(){
  if(showSaved)status(items.length+" saved title"+(items.length===1?"":"s"));
  else if(results.length)status(items.length+" matching title"+(items.length===1?"":"s")+" · Page "+page);
  else if(!lastQuery)status("Enter a title above to search the MovieBox provider.");
- const currentProvider=$("#provider").value;
- $("#results").innerHTML=items.map(x=>'<article class="discover-card"><div class="discover-poster">'+(x.image?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+esc(x.image)+'" alt="Poster for '+esc(x.title)+'">':"▶")+'</div><div class="discover-card-body"><h3>'+esc(x.title)+'</h3><p>'+esc(x.type)+' · '+esc(x.year)+'</p><div class="discover-card-actions"><button data-detail="'+esc(key(x))+'">Details</button><button class="'+(saved[key(x)]?"saved":"")+'" data-save="'+esc(key(x))+'">'+(saved[key(x)]?"♥ Saved":"♡ Save")+'</button></div></div></article>').join("")||'<div class="discover-message">'+(showSaved?"No saved titles yet.":"No matching titles to display.")+'</div>';
+ $("#results").innerHTML=items.map(x=>'<article class="discover-card"><div class="discover-poster">'+(x.image?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+esc(x.image)+'" alt="Poster for '+esc(x.title)+'">':"▶")+'</div><div class="discover-card-body"><h3>'+esc(x.title)+'</h3><p>'+esc(x.type)+' · '+esc(x.year)+' · '+esc(providerLabel(x.provider))+'</p><div class="discover-card-actions"><button data-detail="'+esc(key(x))+'">Details</button><button class="'+(saved[key(x)]?"saved":"")+'" data-save="'+esc(key(x))+'">'+(saved[key(x)]?"♥ Saved":"♡ Save")+'</button></div></div></article>').join("")||'<div class="discover-message">'+(showSaved?"No saved titles yet.":"No matching titles to display.")+'</div>';
  $("#pager").hidden=showSaved||!lastQuery;
  $("#page-number").textContent="Page "+page;
  $("#prev-page").disabled=page<=1;
@@ -148,30 +150,74 @@ async function search(q,targetPage=1){
  showSaved=false;$("#saved-filter").classList.remove("selected");
  lastQuery=q;page=targetPage;results=[];lastCount=0;
  showResultSection(true);
- $("#results-title").textContent="MovieBox search results";
- const provider=$("#provider").value;
- const cacheKey=searchCacheKey(q,provider,page);
+ const cacheKey=searchCacheKey(q,"all",page);
  const cached=searchCache.get(cacheKey);
  if(cached&&Date.now()-cached.savedAt<SEARCH_CACHE_TTL){
   results=cached.items.map(normalize).filter(x=>x.id);
-  lastCount=cached.items.length;
+  lastCount=cached.maxCount;
   render();
-  status(results.length+" matching titles · Loaded from recent search");
+  status(results.length+" titles · Cached all-provider search");
   return;
  }
- $("#results").innerHTML='<div class="discover-message">Searching MovieBox provider…</div>';
- $("#pager").hidden=true;status("Contacting the Rust backend…");
- try{
-  const data=await requestJSON("/api/search?provider="+encodeURIComponent(provider)+"&query="+encodeURIComponent(q)+"&page="+page,signal);
-  if(call!==seq)return;
-  const raw=Array.isArray(data.items)?data.items:[];
-  rememberSearch(cacheKey,raw);
-  results=raw.map(normalize).filter(x=>x.id);
-  lastCount=raw.length;
+ $("#results-title").textContent="Search results · All providers";
+ $("#results").innerHTML='<div class="discover-message">Searching all available providers…</div>';
+ $("#pager").hidden=true;
+ status("Searching MovieBox, 4KHDHub, Dramachi and BDIX providers…");
+ const found=new Map();
+ let successes=0,failures=0,maxCount=0;
+ async function fetchProvider([id,label]){
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  let timedOut=false;
+  if(signal.aborted)controller.abort();
+  else signal.addEventListener("abort",abort,{once:true});
+  const timer=setTimeout(()=>{timedOut=true;controller.abort()},SEARCH_PROVIDER_TIMEOUT);
+  try{
+   const data=await requestJSON("/api/search?provider="+encodeURIComponent(id)+
+    "&query="+encodeURIComponent(q)+"&page="+page,controller.signal);
+   if(signal.aborted||call!==seq)return;
+   const raw=Array.isArray(data.items)?data.items:[];
+   successes++;maxCount=Math.max(maxCount,raw.length);
+   for(const item of raw){
+    const mapped=normalize(item);
+    mapped.provider=id;
+    if(mapped.id)found.set(key(mapped),mapped);
+   }
+   results=Array.from(found.values());lastCount=maxCount;
+   render();
+   status(results.length+" titles · "+successes+" of "+SEARCH_PROVIDERS.length+" providers responded");
+  }catch(error){
+   if(!signal.aborted&&call===seq){
+    failures++;
+    console.warn("Search provider unavailable:",id,timedOut?"timeout":String(error?.message||error));
+   }
+  }finally{
+   clearTimeout(timer);signal.removeEventListener("abort",abort);
+  }
+ }
+ await Promise.all(SEARCH_PROVIDERS.map(fetchProvider));
+ if(signal.aborted||call!==seq)return;
+ results=Array.from(found.values());lastCount=maxCount;
+ if(successes){
+  if(!failures){
+   rememberSearch(cacheKey,results.map(x=>({
+    id:{provider:x.provider,value:x.id},title:x.title,year:x.year,
+    media_type:x.type==="TV Show"?"series":"movie",poster_url:x.image,
+    description:x.description,genres:x.genres,imdb_rating:x.rating,duration:x.duration
+   })));
+   Object.assign(searchCache.get(cacheKey),{maxCount,successes});
+  }
   render();
-  if(!raw.length)status("No matches found on this page.");
- }catch(e){if(e.name==="AbortError"||call!==seq)return;results=[];$("#results").innerHTML='<div class="discover-message">Search failed: '+esc(e.message)+'. Retry shortly if Render is starting up.</div>';status("MovieBox API could not complete the search.");$("#pager").hidden=true;}
+  status(results.length+" titles · "+successes+" of "+SEARCH_PROVIDERS.length+
+   " providers responded"+(failures?" · Partial results ("+failures+" unavailable)":""));
+  if(!results.length)$("#results").innerHTML='<div class="discover-message">No matching titles returned by the available providers.</div>';
+ }else{
+  $("#results").innerHTML='<div class="discover-message">All providers are currently unavailable. Try again later.</div>';
+  $("#pager").hidden=true;
+  status("Search unavailable across all providers.");
+ }
 }
+
 function findItem(id){return results.find(x=>key(x)===id)||saved[id]||suggestedItems.get(id)}
 const DETAILS_CACHE_TTL=6*60*60*1000;
 const DETAILS_CACHE_KEY="moviebox-details-cache-v1";
@@ -508,7 +554,6 @@ $("#recommendations-refresh").addEventListener("click",()=>loadRecommendations(t
 loadRecommendations();
 
 $("#discover-form").addEventListener("submit",e=>{e.preventDefault();search($("#q").value,1)});
-$("#provider").addEventListener("change",()=>{if(lastQuery)search(lastQuery,1)});
 $("#movies").addEventListener("change",render);$("#series").addEventListener("change",render);
 $("#results").addEventListener("click",e=>{const b=e.target.closest("[data-detail],[data-save]");if(!b)return;const id=b.dataset.detail||b.dataset.save;if(b.dataset.detail){detail(id);return;}const x=findItem(id);if(!x)return;if(saved[id])delete saved[id];else saved[id]=x;save();render();});
 $("#saved-filter").addEventListener("click",()=>{
