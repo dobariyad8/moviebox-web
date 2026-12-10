@@ -150,19 +150,22 @@ async function search(q,targetPage=1){
  showSaved=false;$("#saved-filter").classList.remove("selected");
  lastQuery=q;page=targetPage;results=[];lastCount=0;
  showResultSection(true);
- const cacheKey=searchCacheKey(q,"all",page);
+ const selectedProvider=$("#provider").value;
+ const providers=selectedProvider==="all"?SEARCH_PROVIDERS:SEARCH_PROVIDERS.filter(p=>p[0]===selectedProvider);
+ const providerText=selectedProvider==="all"?"All providers":providerLabel(selectedProvider);
+ const cacheKey=searchCacheKey(q,selectedProvider,page);
  const cached=searchCache.get(cacheKey);
  if(cached&&Date.now()-cached.savedAt<SEARCH_CACHE_TTL){
   results=cached.items.map(normalize).filter(x=>x.id);
   lastCount=cached.maxCount;
   render();
-  status(results.length+" titles · Cached all-provider search");
+  status(results.length+" titles · Cached "+providerText+" search");
   return;
  }
- $("#results-title").textContent="Search results · All providers";
- $("#results").innerHTML='<div class="discover-message">Searching all available providers…</div>';
+ $("#results-title").textContent="Search results · "+providerText;
+ $("#results").innerHTML='<div class="discover-message">Searching '+esc(providerText)+'…</div>';
  $("#pager").hidden=true;
- status("Searching MovieBox, 4KHDHub, Dramachi and BDIX providers…");
+ status("Searching "+providerText+"…");
  const found=new Map();
  let successes=0,failures=0,maxCount=0;
  async function fetchProvider([id,label]){
@@ -185,7 +188,7 @@ async function search(q,targetPage=1){
    }
    results=Array.from(found.values());lastCount=maxCount;
    render();
-   status(results.length+" titles · "+successes+" of "+SEARCH_PROVIDERS.length+" providers responded");
+   status(results.length+" titles · "+successes+" of "+providers.length+" providers responded");
   }catch(error){
    if(!signal.aborted&&call===seq){
     failures++;
@@ -195,7 +198,7 @@ async function search(q,targetPage=1){
    clearTimeout(timer);signal.removeEventListener("abort",abort);
   }
  }
- await Promise.all(SEARCH_PROVIDERS.map(fetchProvider));
+ await Promise.all(providers.map(fetchProvider));
  if(signal.aborted||call!==seq)return;
  results=Array.from(found.values());lastCount=maxCount;
  if(successes){
@@ -208,13 +211,13 @@ async function search(q,targetPage=1){
    Object.assign(searchCache.get(cacheKey),{maxCount,successes});
   }
   render();
-  status(results.length+" titles · "+successes+" of "+SEARCH_PROVIDERS.length+
+  status(results.length+" titles · "+successes+" of "+providers.length+
    " providers responded"+(failures?" · Partial results ("+failures+" unavailable)":""));
   if(!results.length)$("#results").innerHTML='<div class="discover-message">No matching titles returned by the available providers.</div>';
  }else{
-  $("#results").innerHTML='<div class="discover-message">All providers are currently unavailable. Try again later.</div>';
+  $("#results").innerHTML='<div class="discover-message">Selected provider search is unavailable. Try again later.</div>';
   $("#pager").hidden=true;
-  status("Search unavailable across all providers.");
+  status("Search unavailable: "+providerText+".");
  }
 }
 
@@ -554,6 +557,7 @@ $("#recommendations-refresh").addEventListener("click",()=>loadRecommendations(t
 loadRecommendations();
 
 $("#discover-form").addEventListener("submit",e=>{e.preventDefault();search($("#q").value,1)});
+$("#provider").addEventListener("change",()=>{if(lastQuery)search(lastQuery,1)});
 $("#movies").addEventListener("change",render);$("#series").addEventListener("change",render);
 $("#results").addEventListener("click",e=>{const b=e.target.closest("[data-detail],[data-save]");if(!b)return;const id=b.dataset.detail||b.dataset.save;if(b.dataset.detail){detail(id);return;}const x=findItem(id);if(!x)return;if(saved[id])delete saved[id];else saved[id]=x;save();render();});
 $("#saved-filter").addEventListener("click",()=>{

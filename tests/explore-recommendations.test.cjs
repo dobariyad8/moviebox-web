@@ -87,12 +87,16 @@ test("results appear when searching or opening watchlist, hide when query cleare
  assert.match(discover,/seq\+\+;/);
 });
 
-test("web search queries all existing providers without a selection dropdown",()=>{
- for(const id of ["moviebox","fourkhdhub","dramachi","bdix_circleftp","bdix_dhakaflix"]){
-  assert.match(discover,new RegExp('"'+id+'"'));
+test("web Explore offers All Providers and individual provider choices",()=>{
+ for(const id of ["all","moviebox","fourkhdhub","dramachi","bdix_circleftp","bdix_dhakaflix"]){
+  assert.match(markup,new RegExp('<option value="'+id+'"'));
  }
- assert.doesNotMatch(markup,/id="provider"/);
- assert.match(discover,/Promise\.all\(SEARCH_PROVIDERS\.map\(fetchProvider\)\)/);
+ assert.match(markup,/<select id="provider"/);
+ assert.match(markup,/<option value="all" selected>All Providers<\/option>/);
+ assert.match(discover,/const selectedProvider=\$\("#provider"\)\.value/);
+ assert.match(discover,/selectedProvider==="all"\?SEARCH_PROVIDERS:SEARCH_PROVIDERS\.filter/);
+ assert.match(discover,/Promise\.all\(providers\.map\(fetchProvider\)\)/);
+ assert.match(discover,/\$\("#provider"\)\.addEventListener\("change"/);
  assert.match(discover,/mapped\.provider=id/);
  assert.match(discover,/found\.set\(key\(mapped\),mapped\)/);
  assert.match(discover,/const SEARCH_PROVIDER_TIMEOUT=11000/);
