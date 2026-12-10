@@ -9,7 +9,7 @@ test("Explore short-lived combined search cache is keyed by scope, page and norm
  assert.match(discover,/return provider\+"\|"\+page\+"\|"\+q\.toLocaleLowerCase\(\)/);
  assert.match(discover,/while\(searchCache\.size>16\)/);
  assert.match(discover,/if\(cached&&Date\.now\(\)-cached\.savedAt<SEARCH_CACHE_TTL\)/);
- assert.match(discover,/const cacheKey=searchCacheKey\(q,"all",page\)/);
+ assert.match(discover,/const cacheKey=searchCacheKey\(q,selectedProvider,page\)/);
  assert.match(discover,/if\(!failures\)\{/);
  assert.match(discover,/rememberSearch\(cacheKey,results\.map\(x=>\(\{/);
 });
