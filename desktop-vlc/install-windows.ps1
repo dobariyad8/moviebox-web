@@ -29,7 +29,10 @@ if (-not $vlc) {
 }
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.FileName = $vlc
-$start.Arguments = '"' + $url + '"'
+# Mirror MovieBox-TUI's VLC network options for direct media sources.
+# The TUI's DASH/cookie-aware StreamRelay remains a separate component.
+$vlcOptions = '--no-one-instance --network-caching=3000 --file-caching=3000 --http-reconnect --adaptive-logic=predictive'
+$start.Arguments = $vlcOptions + ' "' + $url + '"'
 $start.UseShellExecute = $false
 [System.Diagnostics.Process]::Start($start) | Out-Null
 '@
