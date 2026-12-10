@@ -29,6 +29,14 @@ class _ShellState extends State<Shell>{
  final api=MovieBoxApi();
  final query=TextEditingController();
  int tab=0;
+ String selectedProvider='moviebox';
+ static const providerNames={
+  'moviebox':'MovieBox',
+  'fourkhdhub':'4KHDHub',
+  'dramachi':'Dramachi',
+  'bdix_circleftp':'CircleFTP (BDIX)',
+  'bdix_dhakaflix':'DhakaFlix (BDIX)',
+ };
  bool searching=false,loadingProgress=false,loadingSaved=false;
  String? error;
  List<MovieTitle> results=[];
@@ -41,7 +49,8 @@ class _ShellState extends State<Shell>{
   if(query.text.trim().length<2){alert('Enter at least two characters.');return;}
   setState((){tab=1;searching=true;error=null;});
   try{
-   final list=await api.search(query.text);
+   final provider=selectedProvider;
+   final list=await api.search(query.text,provider:provider);
    if(mounted)setState(()=>results=list);
   }catch(e){if(mounted)setState(()=>error=e.toString());}
   finally{if(mounted)setState(()=>searching=false);}
@@ -110,6 +119,17 @@ class _ShellState extends State<Shell>{
   const Text('Playback requires a working source and the appropriate access. VLC cannot unlock expired links or DRM.'),
  ]);
  Widget _explore()=>Column(children:[
+  Padding(padding:const EdgeInsets.fromLTRB(16,12,16,0),child:Row(children:[
+   const Text('Provider  '),
+   Expanded(child:DropdownButton<String>(
+    isExpanded:true,value:selectedProvider,
+    items:providerNames.entries.map((entry)=>DropdownMenuItem<String>(
+     value:entry.key,child:Text(entry.value))).toList(),
+    onChanged:searching?null:(value){if(value==null)return;setState((){
+     selectedProvider=value;results=[];error=null;
+    });},
+   )),
+  ])),
   Padding(padding:const EdgeInsets.all(16),child:Row(children:[
    Expanded(child:TextField(controller:query,textInputAction:TextInputAction.search,
     onSubmitted:(_)=>_search(),decoration:const InputDecoration(
