@@ -1,6 +1,7 @@
 mod auth;
 mod gateway;
 mod recent;
+mod primary;
 use std::{env, net::SocketAddr, sync::Arc};
 use axum::{
     extract::{Query, State},
@@ -23,6 +24,7 @@ struct AppState {
     service: Arc<MovieBoxService>,
     stream_lookup_enabled: bool,
     session_verifier: auth::SessionVerifier,
+    primary: Option<primary::PrimaryApi>,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +118,14 @@ async fn search(
         return Err(bad_request("page must be between 1 and 100"));
     }
     let provider = provider_from(q.provider.as_deref())?;
+    if provider==ProviderKind::MovieBox {
+        if let Some(primary)=&state.primary {
+            match primary.search(query,page).await {
+                Ok(items)=>return Ok(Json(json!({"query":query,"page":page,"provider":"moviebox","items":items}))),
+                Err(e)=>warn!("Primary Moviebox-API search failed, using MovieBox-TUI backup: {e}"),
+            }
+        }
+    }
     let items = state.service.search_typed(provider, query, page)
         .await.map_err(|e| {
             warn!(provider = provider.cache_key(), "search provider error: {e}");
@@ -135,6 +145,14 @@ async fn details(
 ) -> ApiResult {
     validate_id(&q.id)?;
     let provider = provider_from(q.provider.as_deref())?;
+    if provider==ProviderKind::MovieBox {
+        if let Some(primary)=&state.primary {
+            match primary.details(&q.id).await {
+                Ok(item)=>return Ok(Json(json!({"provider":"moviebox","item":item}))),
+                Err(e)=>warn!("Primary Moviebox-API details failed, using MovieBox-TUI backup: {e}"),
+            }
+        }
+    }
     let item = state.service.details_typed(provider, &q.id)
         .await.map_err(|e| {
             warn!(provider = provider.cache_key(), "details provider error: {e}");
@@ -164,6 +182,18 @@ async fn streams(
     // Upstream MovieBox uses (0, 0) for standalone movies and positive
     // season/episode numbers for series. Do not filter movie releases as S1E1.
     validate_episode_selection(season, episode)?;
+    if provider==ProviderKind::MovieBox {
+        if let Some(primary)=&state.primary {
+            match primary.streams(&q.id,season,episode).await {
+                Ok(releases)=>return Ok(Json(json!({
+                    "provider":"moviebox","id":q.id,"season":season,"episode":episode,
+                    "releases":releases,
+                    "note":"Sources provided by configured Moviebox-API; playback and access are not verified."
+                }))),
+                Err(e)=>warn!("Primary Moviebox-API source lookup failed, using MovieBox-TUI backup: {e}"),
+            }
+        }
+    }
     let result = match provider {
         ProviderKind::MovieBox => ReleaseProvider::episode_streams(
             &state.service.client, &q.id, season, episode).await,
@@ -219,7 +249,9 @@ async fn main() {
         service: Arc::new(MovieBoxService::new()),
         stream_lookup_enabled,
         session_verifier: verifier.clone(),
+        primary: primary::PrimaryApi::from_env(),
     };
+    if state.primary.is_none(){warn!("Moviebox-API primary is not configured; using MovieBox-TUI only")}
     if !stream_lookup_enabled{warn!("Source lookup disabled: set ENABLE_STREAM_LOOKUP=true to enable for signed-in users")}
     let media_gateway = gateway::Gateway::new(verifier);
     if media_gateway.allow.is_empty(){warn!("HTTP media gateway disabled: configure MEDIA_PROXY_ALLOWED_HOSTS with authorized hosts")}
