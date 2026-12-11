@@ -260,6 +260,13 @@ async function getDetails(x){
   throw error;
  }
 }
+// Catalog metadata is shown only as a clearly labeled fallback. Never cache it
+// as a successful provider detail response or invent seasons, cast, or streams.
+function catalogDetailsFallback(x){
+ return {year:x.year,poster_url:x.image,description:x.description,
+  genres:x.genres||[],duration:x.duration||"",imdb_rating:x.rating||"",
+  __catalogFallback:true};
+}
 function trailerUrl(details){
  const raw=String(details?.trailer_url||details?.trailer?.url||"");
  if(!raw)return "";
@@ -303,7 +310,8 @@ function renderDetails(x,details){
   '<div class="detail-related-list">'+recommendations.map(item=>'<button type="button" data-related="'+esc(key(item))+'">'+
    (validImage(item.image)?'<img src="'+esc(validImage(item.image))+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span>▶</span>')+
    '<span>'+esc(item.title)+'</span></button>').join("")+'</div></section>':"";
- return '<div class="detail-layout"><div class="detail-poster">'+(image?'<img referrerpolicy="no-referrer" src="'+esc(image)+'" alt="">':'<div class="detail-image-fallback">▶</div>')+
+ return (details.__catalogFallback?'<p class="form-help" role="status">MovieBox details are temporarily unavailable. Showing the catalog information already loaded for this title. Additional details and playback sources are not verified. <button type="button" id="detail-retry">Try loading full details</button></p>':'')+
+  '<div class="detail-layout"><div class="detail-poster">'+(image?'<img referrerpolicy="no-referrer" src="'+esc(image)+'" alt="">':'<div class="detail-image-fallback">▶</div>')+
   '</div><div class="detail-info"><div class="detail-meta">'+esc(x.type)+' · '+esc(details.year||x.year)+
    (details.imdb_rating?' · ★ '+esc(details.imdb_rating):'')+'</div>'+
    (details.tagline?'<h3>'+esc(clean(details.tagline))+'</h3>':'')+
@@ -334,8 +342,15 @@ async function detail(id,goStraightToWatch=false){
  }catch(e){
   if(call!==detailSequence)return;
   if(goStraightToWatch){status("Could not open Watch Now: "+e.message);return}
-  box.innerHTML='<p class="detail-muted">Could not load details: '+esc(e.message)+'</p>'+
-   '<button type="button" id="detail-retry">Try again</button>';
+  // Upstream outages should not leave an empty details modal when the
+  // recommended/search catalog already supplies a title and metadata.
+  if(x.id&&x.title){
+   selectedDetails=catalogDetailsFallback(x);
+   box.innerHTML=renderDetails(x,selectedDetails);
+  }else{
+   box.innerHTML='<p class="detail-muted">Could not load details: '+esc(e.message)+'</p>'+
+    '<button type="button" id="detail-retry">Try again</button>';
+  }
  }
 }
 

@@ -54,3 +54,12 @@ test("failed detail requests preserve retry identity and fallback to cached meta
  assert.match(source,/throw Error\("MovieBox returned no details for this title\."\)/);
  assert.match(source,/detailMemory\.delete\(key\(selectedTitle\)\);detail\(key\(selectedTitle\)\)/);
 });
+
+test("provider outage uses explicitly labeled catalog-only details rather than a blank modal",()=>{
+ assert.match(source,/function catalogDetailsFallback\(x\)/);
+ assert.match(source,/__catalogFallback:true/);
+ assert.match(source,/details\.__catalogFallback\?/);
+ assert.match(source,/Additional details and playback sources are not verified/);
+ assert.match(source,/selectedDetails=catalogDetailsFallback\(x\)/);
+ assert.match(source,/box\.innerHTML=renderDetails\(x,selectedDetails\)/);
+});
