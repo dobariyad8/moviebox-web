@@ -461,6 +461,7 @@ async function fetchReleaseCandidates(category,generation){
 async function findRecommendation(candidate,category,generation){
  // Keep requests globally bounded across the four shelves. Each failed
  // alternative provider is skipped without dropping other matching results.
+ let successfulProviders=0;
  for(const provider of recoProviders(category)){
   if(generation!==recommendationSequence)return null;
   let match=null;
@@ -474,6 +475,7 @@ async function findRecommendation(candidate,category,generation){
       "&query="+encodeURIComponent(candidate.title)+"&page=1";
      const data=await requestJSON(path,controller.signal);
      if(generation!==recommendationSequence)return null;
+     successfulProviders++;
      const list=Array.isArray(data.items)?data.items.map(normalize):[];
      return list.find(item=>item.provider===provider&&candidateMatch(item,candidate,category))||null;
     }finally{clearTimeout(timer);recommendationControllers.delete(controller)}
@@ -485,6 +487,7 @@ async function findRecommendation(candidate,category,generation){
   if(match)return {...match,releaseDate:candidate.release_date||null,
    discoverySource:candidate.source||"metadata"};
  }
+ if(!successfulProviders&&generation===recommendationSequence)throw Error("All alternative catalog endpoints unavailable");
  return null;
 }
 async function loadRecommendationCategory(category,generation,force=false){
