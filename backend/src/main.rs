@@ -278,6 +278,7 @@ async fn resolve_source(
     let relay_url = if !is_dash {
         state.gateway.lease_resolved(&resolved.url,&resolved.headers).await.ok()
     } else {None};
+    let has_relay=relay_url.is_some();
     Ok(Json(json!({
         "relay_url": relay_url,
         "provider": "fourkhdhub",
@@ -288,7 +289,7 @@ async fn resolve_source(
         "requires_local_relay": is_dash,
         "note": if is_dash {
             "This DASH stream needs MovieBox-TUI's local relay. Resolving it on Render does not make it directly playable by VLC."
-        } else if relay_url.is_some() {
+        } else if has_relay {
             "Operator-approved media relay is available for this source; playback is not guaranteed."
         } else if needs_headers {
             "Resolved the media URL, but source headers or the media host are unsupported by the optional relay."
