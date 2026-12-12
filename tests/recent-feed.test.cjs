@@ -26,12 +26,14 @@ test("metadata source fallbacks do not declare playable movie sources",()=>{
  assert.match(backend,/Metadata candidates only/);
  assert.doesNotMatch(backend,/resolver_url|direct_file|stream_access_token/);
 });
-test("Explore checks candidates against MovieBox before showing Watch Now",()=>{
+test("Explore checks candidates against alternate provider catalogs before showing Watch Now",()=>{
  assert.match(frontend,/candidateMatch\(item,candidate,category\)/);
- assert.match(frontend,/return match\?\{\.\.\.match,releaseDate:/);
+ assert.match(frontend,/if\(match\)return \{\.\.\.match,releaseDate:/);
+ assert.match(frontend,/for\(const provider of recoProviders\(category\)\)/);
+ assert.doesNotMatch(frontend.slice(frontend.indexOf("async function findRecommendation("),frontend.indexOf("async function loadRecommendationCategory(")),/provider=moviebox/);
  assert.match(frontend,/RECO_MAX_CONCURRENT=4/);
  assert.match(frontend,/RECO_FEED_TIMEOUT=14000/);
- assert.match(markup,/MovieBox catalog/);
+ assert.match(markup,/available BDIX catalogs/);
 });
 
 test("dated Indian fallback handles Wikimedia 429 without making up stream URLs",()=>{
