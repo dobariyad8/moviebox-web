@@ -24,6 +24,7 @@ struct AppState {
     service: Arc<MovieBoxService>,
     stream_lookup_enabled: bool,
     session_verifier: auth::SessionVerifier,
+    gateway: gateway::Gateway,
 }
 
 #[derive(Deserialize)]
@@ -270,7 +271,16 @@ async fn resolve_source(
     let needs_headers = !resolved.headers.is_empty();
     let is_dash = url.path().to_ascii_lowercase().ends_with(".mpd")
         || url.path().contains("/dash/");
+    // Relay is opt-in and never accepts user-controlled URLs. The gateway
+    // independently enforces exact media host allowlists and public IP resolution.
+    // Unsupported auth/cookie headers and DASH require a different authorized
+    // playback method and do not receive a relay lease.
+    let relay_url = if !is_dash {
+        state.gateway.lease_resolved(&resolved.url,&resolved.headers).await.ok()
+    } else {None};
+    let has_relay=relay_url.is_some();
     Ok(Json(json!({
+        "relay_url": relay_url,
         "provider": "fourkhdhub",
         "url": resolved.url,
         "label": resolved.source_label,
@@ -279,8 +289,10 @@ async fn resolve_source(
         "requires_local_relay": is_dash,
         "note": if is_dash {
             "This DASH stream needs MovieBox-TUI's local relay. Resolving it on Render does not make it directly playable by VLC."
+        } else if has_relay {
+            "Operator-approved media relay is available for this source; playback is not guaranteed."
         } else if needs_headers {
-            "Resolved a media URL, but its provider requires additional request headers that a browser VLC link cannot pass."
+            "Resolved the media URL, but source headers or the media host are unsupported by the optional relay."
         } else {
             "Resolved media URL. Playback still depends on source availability and the device's VLC configuration."
         }
@@ -304,13 +316,14 @@ async fn main() {
     let stream_lookup_enabled = env::var("ENABLE_STREAM_LOOKUP")
         .map(|value| value.eq_ignore_ascii_case("true")).unwrap_or(false);
     let verifier=auth::SessionVerifier::new();
+    let media_gateway = gateway::Gateway::new(verifier.clone());
     let state = AppState {
         service: Arc::new(MovieBoxService::new()),
         stream_lookup_enabled,
         session_verifier: verifier.clone(),
+        gateway: media_gateway.clone(),
     };
     if !stream_lookup_enabled{warn!("Source lookup disabled: set ENABLE_STREAM_LOOKUP=true to enable for signed-in users")}
-    let media_gateway = gateway::Gateway::new(verifier);
     if media_gateway.allow.is_empty(){warn!("HTTP media gateway disabled: configure MEDIA_PROXY_ALLOWED_HOSTS with authorized hosts")}
     let recent_feed=recent::RecentFeed::new();
     let recent_routes=Router::new().route("/api/recent",get(recent::recent)).with_state(recent_feed);

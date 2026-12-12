@@ -901,22 +901,31 @@ async function resolveFourkMirror(source,card,button){
   });
   if(controller.signal.aborted||selectedTitle!==title||!$("#watch-dialog").open)return;
   if(!validStream(resolved.url))throw Error("The resolver returned no usable HTTP/HTTPS video URL.");
+  const relayPath=typeof resolved.relay_url==="string"&&
+   /^\/api\/playback\/file\/[0-9a-f]{64}$/.test(resolved.relay_url)
+   ?resolved.relay_url:null;
+  const viaRelay=Boolean(relayPath)&&!resolved.requires_local_relay;
+  const mediaURL=viaRelay?API+relayPath:resolved.url;
   const capabilities={
-   direct:resolved.direct_file===true&&!resolved.requires_local_relay,
-   needsHeaders:resolved.needs_headers===true,
+   direct:viaRelay||(resolved.direct_file===true&&!resolved.requires_local_relay),
+   needsHeaders:!viaRelay&&resolved.needs_headers===true,
    browserReady:false,
   };
-  capabilities.browserReady=browserCanTry(resolved.url,capabilities);
+  capabilities.browserReady=browserCanTry(mediaURL,capabilities);
   if(resolved.requires_local_relay){
-   button.textContent="Needs relay";
-   setWatchStatus(resolved.note||"This DASH stream needs a local relay like MovieBox-TUI's. The web app cannot play it directly.");
+   button.textContent="Needs DASH relay";
+   setWatchStatus(resolved.note||"This DASH stream needs MovieBox-TUI's local relay. It cannot be played directly by this web app.");
    return;
   }
-  chooseStream(resolved.url,card,capabilities,source.quality);
-  button.textContent="Selected";
+  chooseStream(mediaURL,card,capabilities,source.quality);
+  button.textContent=viaRelay?"Selected · Relay":"Selected";
   const summary=card.querySelector("small");
-  if(summary)summary.textContent=(source.quality||"Source")+" · Resolved media"+(capabilities.needsHeaders?" · Provider headers required":" · Direct link");
-  setWatchStatus(resolved.note||"Media source resolved. Try playback if compatible.");
+  if(summary)summary.textContent=(source.quality||"Source")+
+   (viaRelay?" · Authenticated relay ready · Limited session":
+    " · Resolved media"+(capabilities.needsHeaders?" · Provider headers required":" · Direct link"));
+  setWatchStatus(viaRelay?
+   "An authorized, temporary relay link is ready. Try Play in browser or Open in VLC. Large files and unsupported codecs may still fail.":
+   (resolved.note||"Media source resolved. Try playback if compatible."));
  }catch(error){
   if(error.name!=="AbortError"&&!controller.signal.aborted){
    button.textContent="Retry resolve";

@@ -16,12 +16,12 @@ pub struct Gateway {
     pub verifier:crate::auth::SessionVerifier,
 }
 #[derive(Clone)]
-struct Lease { url: String, expires: Instant }
+struct Lease { url: String, expires: Instant, safe_headers: Vec<(String,String)> }
 #[derive(Deserialize)]
 pub struct Prepare { pub url: String, pub direct_file: bool, pub needs_headers: bool }
 #[derive(Serialize)]
 struct Prepared { playback_url: String, expires_in_seconds: u64 }
-const LEASE_SECONDS:u64=4*60*60;
+const LEASE_SECONDS:u64=15*60;
 
 fn error(code:StatusCode,message:&str)->Response {
     (code,Json(serde_json::json!({"error":{"message":message}}))).into_response()
@@ -72,10 +72,35 @@ impl Gateway {
         if !((url.scheme()=="http"&&port==80)||(url.scheme()=="https"&&port==443)) {
             return Err(error(StatusCode::BAD_REQUEST,"Nonstandard ports are disabled"))
         }
-        if url.path().to_ascii_lowercase().ends_with(".m3u8") {
+        if url.path().to_ascii_lowercase().ends_with(".m3u8") || url.path().to_ascii_lowercase().ends_with(".mpd") {
             return Err(error(StatusCode::UNPROCESSABLE_ENTITY,"HTTP HLS requires manifest/segment support, not available in this file gateway"))
         }
         Ok(url)
+    }
+    // URL-only relay: accept non-secret request hints, never cookies,
+    // credentials, custom auth headers, redirects or private network hosts.
+    fn permitted_header(name:&str,value:&str)->bool{
+        matches!(name.to_ascii_lowercase().as_str(),"user-agent"|"referer")
+            && !value.is_empty() && value.len()<=512
+            && !value.chars().any(|c|c.is_control())
+            && !(name.eq_ignore_ascii_case("referer")
+                && !value.starts_with("https://") && !value.starts_with("http://"))
+    }
+    pub async fn lease_resolved(&self,input:&str,headers:&[(String,String)]) -> Result<String,Response> {
+        let url=self.parse_url(input)?;
+        if headers.len()>4 || headers.iter().any(|(k,v)|!Self::permitted_header(k,v)){
+            return Err(error(StatusCode::UNPROCESSABLE_ENTITY,
+                "Resolved source needs unsupported request headers or credentials"));
+        }
+        let key=format!("{}{}",Uuid::new_v4().simple(),Uuid::new_v4().simple());
+        let mut sessions=self.sessions.lock().await;
+        sessions.retain(|_,lease|lease.expires>Instant::now());
+        if sessions.len()>=256{return Err(error(StatusCode::TOO_MANY_REQUESTS,"Too many playback leases"))}
+        sessions.insert(key.clone(),Lease{
+            url:url.to_string(),expires:Instant::now()+Duration::from_secs(LEASE_SECONDS),
+            safe_headers:headers.to_vec()
+        });
+        Ok(format!("/api/playback/file/{key}"))
     }
     async fn client_for(&self,url:&reqwest::Url)->Result<reqwest::Client,Response>{
         let host=url.host_str().unwrap_or("");
@@ -104,7 +129,7 @@ pub async fn prepare(State(g):State<Gateway>,headers:HeaderMap,Json(body):Json<P
     let mut sessions=g.sessions.lock().await;
     sessions.retain(|_,lease|lease.expires>Instant::now());
     if sessions.len()>=256{return error(StatusCode::TOO_MANY_REQUESTS,"Too many active playback sessions")}
-    sessions.insert(key.clone(),Lease{url:url.to_string(),expires:Instant::now()+Duration::from_secs(LEASE_SECONDS)});
+    sessions.insert(key.clone(),Lease{url:url.to_string(),expires:Instant::now()+Duration::from_secs(LEASE_SECONDS),safe_headers:vec![]});
     let mut response=Json(Prepared{
         playback_url:format!("/api/playback/file/{key}"),
         expires_in_seconds:LEASE_SECONDS,
@@ -122,12 +147,22 @@ pub async fn file(State(g):State<Gateway>,Path(token):Path<String>,headers:Heade
         sessions.get(&token).filter(|l|l.expires>Instant::now()).cloned()
     };
     let Some(lease)=lease else{return error(StatusCode::NOT_FOUND,"Playback session has expired")};
-    let _permit=match g.traffic.clone().try_acquire_owned(){
+    let permit=match g.traffic.clone().try_acquire_owned(){
         Ok(x)=>x,Err(_)=>return error(StatusCode::TOO_MANY_REQUESTS,"Too many simultaneous video streams")
     };
     let url=match g.parse_url(&lease.url){Ok(u)=>u,Err(e)=>return e};
     let client=match g.client_for(&url).await{Ok(c)=>c,Err(e)=>return e};
     let mut request=client.get(url);
+    for (name,value) in &lease.safe_headers {
+        if !Gateway::permitted_header(name,value) {
+            return error(StatusCode::BAD_REQUEST,"Invalid stored request header");
+        }
+        if name.eq_ignore_ascii_case("user-agent") {
+            request=request.header(header::USER_AGENT,value.as_str());
+        } else if name.eq_ignore_ascii_case("referer") {
+            request=request.header(header::REFERER,value.as_str());
+        }
+    }
     if let Some(range)=headers.get(header::RANGE){
         let Ok(text)=range.to_str() else{return error(StatusCode::BAD_REQUEST,"Invalid byte range")};
         // A single byte range for browser seeking. No multipart ranges.
@@ -136,8 +171,10 @@ pub async fn file(State(g):State<Gateway>,Path(token):Path<String>,headers:Heade
         }
         request=request.header(header::RANGE,text);
     }
-    let upstream=match request.send().await {
-        Ok(x)=>x,Err(_)=>return error(StatusCode::BAD_GATEWAY,"Media server did not respond")
+    let upstream=match tokio::time::timeout(Duration::from_secs(20),request.send()).await {
+        Ok(Ok(x))=>x,
+        Ok(Err(_))=>return error(StatusCode::BAD_GATEWAY,"Media server did not respond"),
+        Err(_)=>return error(StatusCode::GATEWAY_TIMEOUT,"Media server timed out"),
     };
     let status=upstream.status();
     if status.is_redirection(){return error(StatusCode::BAD_GATEWAY,"Media redirects are not followed; approve the final direct host separately")}
@@ -153,7 +190,7 @@ pub async fn file(State(g):State<Gateway>,Path(token):Path<String>,headers:Heade
     for h in &forward{if let Some(v)=upstream.headers().get(h){response=response.header(h,v)}}
     // Keep the connection permit for the full response and cap streaming bytes even
     // when the upstream omits Content-Length (avoid unbounded bandwidth usage).
-    let stream=upstream.bytes_stream().scan((0_u64,_permit), |state,chunk|{
+    let stream=upstream.bytes_stream().scan((0_u64,permit), |state,chunk|{
         let length=chunk.as_ref().map(|b|b.len() as u64).unwrap_or(0);
         if state.0.saturating_add(length)>12*1024*1024*1024{
             return futures_util::future::ready(None)
@@ -176,6 +213,14 @@ mod tests {
   assert!(!valid_dns_name("127.0.0.1"));
   assert!(!valid_dns_name("localhost"));
   assert!(!valid_dns_name("media.example.com:80"));
+ }
+ #[test]fn relay_header_allowlist(){
+  assert!(Gateway::permitted_header("User-Agent","VLC/3.0"));
+  assert!(Gateway::permitted_header("Referer","https://media.example.com/"));
+  assert!(!Gateway::permitted_header("Cookie","session=private"));
+  assert!(!Gateway::permitted_header("Authorization","Bearer abc"));
+  assert!(!Gateway::permitted_header("Referer","file:///private"));
+  assert!(!Gateway::permitted_header("Referer","https://ok.example/\r\nExtra: 1"));
  }
  #[test]fn public_address_validation(){
   assert!(!public_address("127.0.0.1".parse().unwrap()));
