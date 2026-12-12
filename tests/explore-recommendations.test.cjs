@@ -12,17 +12,21 @@ function pureFunction(name,nextName){
  assert.ok(start>=0&&end>start,"functions "+name+" and "+nextName+" exist");
  return discover.slice(start,end);
 }
-const logic=pureFunction("normalizedTitle","candidateMatch")+pureFunction("candidateMatch","cachedRecommendations");
+const providerRules=discover.slice(discover.indexOf("const RECO_PROVIDER_MOVIES="),discover.indexOf("let recommendationSequence="));
+const logic=providerRules+pureFunction("normalizedTitle","candidateMatch")+pureFunction("candidateMatch","cachedRecommendations");
 const {normalizedTitle,candidateMatch}=new Function(logic+"return {normalizedTitle,candidateMatch};")();
-function title(type,year,name){return{id:"catalog-id",provider:"moviebox",title:name,type,year}}
+function title(type,year,name,provider="fourkhdhub"){return{id:"catalog-id",provider,title:name,type,year}}
 test("all four recommendation shelves remain and use live backend release data",()=>{
  for(const id of ["hollywood","bollywood","indian-series","series"])assert.match(markup,new RegExp('id="reco-'+id+'"'));
  assert.match(discover,/requestJSON\("\/api\/recent\?category="\+encodeURIComponent\(category\)/);
- assert.match(discover,/requestJSON\("\/api\/search\?provider=moviebox&query="\+encodeURIComponent\(candidate\.title\)/);
+ assert.match(discover,/const path="\/api\/search\?provider="\+encodeURIComponent\(provider\)/);
+ assert.doesNotMatch(discover.slice(discover.indexOf("async function findRecommendation("),discover.indexOf("async function loadRecommendationCategory(")),/provider=moviebox/);
 });
 test("suggestions are lazy, cached and bounded for mobile performance",()=>{
  assert.match(discover,/RECO_MAX_CONCURRENT=4/);
- assert.match(discover,/RECO_SEARCH_TIMEOUT=8000/);
+ assert.match(discover,/RECO_SEARCH_TIMEOUT=6500/);
+ assert.match(discover,/const RECO_PROVIDER_MOVIES=/);
+ assert.match(discover,/const RECO_PROVIDER_SERIES=/);
  assert.match(discover,/RECO_TTL=12\*60\*60\*1000/);
  assert.match(discover,/new IntersectionObserver\(/);
  assert.match(discover,/rootMargin:"300px 0px"/);
@@ -33,11 +37,13 @@ test("catalog matching requires exact title, type and plausible release year",()
  assert.equal(candidateMatch(title("Movie","2026","Project Hail Mary"),{title:"Project Hail Mary",year:2026},"hollywood"),true);
  assert.equal(candidateMatch(title("Movie","2025","Project Hail Mary 2"),{title:"Project Hail Mary",year:2026},"hollywood"),false);
  assert.equal(candidateMatch(title("TV Show","2026","Project Hail Mary"),{title:"Project Hail Mary",year:2026},"hollywood"),false);
- assert.equal(candidateMatch(title("TV Show","2025","Wednesday"),{title:"Wednesday",year:2026},"series"),true);
- assert.equal(candidateMatch(title("TV Show","2025","Black Warrant"),{title:"Black Warrant",year:2026},"indian-series"),true);
+ assert.equal(candidateMatch(title("TV Show","2025","Wednesday","dramachi"),{title:"Wednesday",year:2026},"series"),true);
+ assert.equal(candidateMatch(title("TV Show","2025","Black Warrant","dramachi"),{title:"Black Warrant",year:2026},"indian-series"),true);
  assert.equal(candidateMatch(title("Movie","2025","Black Warrant"),{title:"Black Warrant",year:2026},"indian-series"),false);
  assert.equal(candidateMatch(title("Movie","2019","Border 2"),{title:"Border 2",year:2026},"bollywood"),false);
  assert.equal(candidateMatch({id:"catalog-id",provider:"other",title:"Border 2",type:"Movie",year:"2026"},{title:"Border 2",year:2026},"bollywood"),false);
+ assert.equal(candidateMatch(title("Movie","2026","Border 2","moviebox"),{title:"Border 2",year:2026},"bollywood"),false);
+ assert.equal(candidateMatch(title("Movie","2026","Border 2","bdix_dhakaflix"),{title:"Border 2",year:2026},"bollywood"),true);
 });
 test("recommendation Watch Now bypasses detail modal and opens source picker",()=>{
  assert.match(discover,/if\(goStraightToWatch\)\{openWatch\(true\);return;\}/);
@@ -66,7 +72,7 @@ test("recommendations are horizontally swipeable on mobile",()=>{
  assert.match(css,/scroll-snap-type:x mandatory/);
 });
 test("no provider media URL or private token is stored in recommendation cache",()=>{
- assert.match(discover,/const RECO_STORAGE="moviebox-recommendations-v4"/);
+ assert.match(discover,/const RECO_STORAGE="moviebox-recommendations-v5"/);
  assert.match(discover,/JSON\.stringify\(\{version:RECO_VERSION,categories,checkedAt\}\)/);
  assert.doesNotMatch(discover.slice(discover.indexOf("const RECOMMENDATION_SEEDS"),discover.indexOf('$("#discover-form")')),/resolver_url|STREAM_ACCESS_TOKEN|sessionToken/);
 });
