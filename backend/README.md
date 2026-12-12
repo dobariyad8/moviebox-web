@@ -117,3 +117,24 @@ Content-Type: application/json
   is not cached. It is retrieved only for an authenticated user request.
 - Other providers are not affected. Do not pass arbitrary URLs or media
   authentication secrets in query strings.
+
+
+## Optional authorized file relay (web + iOS VLC)
+
+For files that require only non-secret `Referer` and `User-Agent` request hints, a limited server-side relay is available **only if the operator explicitly configures trusted, authorized source hosts**. It is not enabled by default.
+
+Set `MEDIA_PROXY_ALLOWED_HOSTS` in the Render backend environment to a comma-separated list of **exact** operator-approved media hostnames. Do not include `https://`, path prefixes, wildcards or an unverified provider's changing domain. For example, for a media server you control:
+
+```env
+MEDIA_PROXY_ALLOWED_HOSTS=video.example.com
+```
+
+Only use this with media you have permission to serve. The gateway will NOT fetch arbitrary user input, replay cookies, forward Authorization headers, rewrite HLS/DASH manifests, bypass DRM, or follow redirects. It rejects localhost/private IP DNS answers and unapproved hosts. Do not set a wildcard or enable arbitrary upstream host forwarding.
+
+The authenticated `POST /api/resolve` 4KHDHub flow can now optionally return `relay_url: "/api/playback/file/<opaque-token>"` when the resolved source's final host is approved, the source is a direct file (not DASH/HLS), and its headers consist solely of supported non-secret hints. Only the backend stores those hints; the client receives a temporary URL without source headers.
+
+The browser then uses the temporary URL for built-in playback or shares it with VLC on iOS, as supported by the installed VLC app. This is an **opaque, bearer-capability URL**: anyone who obtains it may access the stream until expiration. Do not log it, share it publicly, save it as a watchlist URL, or put it in analytics. Leases expire after **15 minutes**; new seek requests after expiry must re-resolve. Sessions are stored in process memory and disappear on backend restart.
+
+The relay has a maximum of 10 concurrent streaming requests, 256 active leases, a 20-second upstream response timeout and a maximum of **12 GiB per request**. Files larger than that are refused if Content-Length is supplied, and the connection is capped otherwise. Large files can produce substantial Render bandwidth cost; test with a small authorized video first. A 1080p label is not an indication that a 12+ GiB file can be proxied.
+
+**Limitations:** H.265/HEVC, MKV, protected DASH and devices without the VLC URL scheme remain subject to their own codec/player restrictions. The server does not implement MovieBox-TUI's local StreamRelay, cookie-authenticated DASH, or a Windows custom protocol handler. Only operator-approved sources that already permit this kind of access may use the relay. Leave `MEDIA_PROXY_ALLOWED_HOSTS` unset if not needed.
