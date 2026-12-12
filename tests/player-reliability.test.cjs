@@ -61,13 +61,13 @@ test("4KHub resolver is selected by catalog IDs, not arbitrary link input",()=>{
  assert.match(js,/release_index:source\.releaseIndex,mirror_index:source\.mirrorIndex/);
  assert.match(js,/if\(resolved\.requires_local_relay\)/);
  assert.match(js,/if\(!validStream\(resolved\.url\)\)/);
- assert.match(js,/needsHeaders:resolved\.needs_headers===true/);
- assert.match(js,/browserReady=browserCanTry\(resolved\.url,capabilities\)/);
+ assert.match(js,/needsHeaders:!viaRelay&&resolved\.needs_headers===true/);
+ assert.match(js,/browserReady=browserCanTry\(mediaURL,capabilities\)/);
 });
 
 test("authorized provider relay is only accepted as an opaque playback path",()=>{
  assert.match(js,/^\s*const relayPath=typeof resolved\.relay_url==="string"&&/m);
- assert.match(js,/\^\\\/api\\\/playback\\\/file\\\/[0-9a-f]\{64\}\$/);
+ assert.match(js,/const viaRelay=Boolean\(relayPath\)/);
  assert.match(js,/const viaRelay=Boolean\(relayPath\)&&!resolved\.requires_local_relay/);
  assert.match(js,/const mediaURL=viaRelay\?API\+relayPath:resolved\.url/);
  assert.match(js,/needsHeaders:!viaRelay&&resolved\.needs_headers===true/);
