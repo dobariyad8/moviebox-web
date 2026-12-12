@@ -39,7 +39,7 @@ test("user-selected quality is saved without treating automatic selection as a p
  assert.match(js,/if\(userQuality\)\{preferredQuality=userQuality;/);
 });
 
-test("VLC only launches verified direct sources without required headers or known expiration",()=>{
+test("VLC permits direct resolved source with optional header hints, but blocks raw resolver and expired URLs",()=>{
  const block=functionBlock("function vlcURLReady(","function sourceScore(");
  const vlcURLReady=new Function("validStream","movieLinkInfo",block+"return vlcURLReady;")(
   u=>/^https?:\/\//.test(u),
@@ -48,6 +48,9 @@ test("VLC only launches verified direct sources without required headers or know
  const direct={direct:true,needsHeaders:false};
  assert.equal(vlcURLReady("https://media.example.com/movie.mp4",direct),true);
  assert.equal(vlcURLReady("https://media.example.com/movie.mp4",{direct:true,needsHeaders:true}),false);
+ assert.equal(vlcURLReady("https://media.example.com/movie.mkv",{direct:true,needsHeaders:true,serverResolved:true}),true);
+ assert.equal(vlcURLReady("https://media.example.com/resolver",{direct:false,needsHeaders:true,serverResolved:true}),false);
+ assert.equal(vlcURLReady("https://media.example.com/movie.mp4?expired=1",{direct:true,needsHeaders:true,serverResolved:true}),false);
  assert.equal(vlcURLReady("https://media.example.com/resolver",{direct:false,needsHeaders:false}),false);
  assert.equal(vlcURLReady("https://media.example.com/movie.mp4?expired=1",direct),false);
  assert.match(js,/\$\("#watch-vlc"\)\.disabled=!vlcURLReady\(url,capabilities\)/);
@@ -63,6 +66,8 @@ test("4KHub resolver is selected by catalog IDs, not arbitrary link input",()=>{
  assert.match(js,/if\(!validStream\(resolved\.url\)\)/);
  assert.match(js,/needsHeaders:!viaRelay&&resolved\.needs_headers===true/);
  assert.match(js,/browserReady=browserCanTry\(mediaURL,capabilities\)/);
+ assert.match(js,/serverResolved:!viaRelay/);
+ assert.match(js,/\?"Try in VLC":"Open in VLC"/);
 });
 
 test("authorized provider relay is only accepted as an opaque playback path",()=>{
