@@ -810,7 +810,11 @@ function openWatch(autoFind=false){
 // External VLC launchers receive only a URL, not MovieBox-TUI's request headers.
 // Do not advertise resolver pages or header-bound media as ready-to-play VLC files.
 function vlcURLReady(url,capabilities){
- return validStream(url)&&capabilities.direct===true&&!capabilities.needsHeaders&&!movieLinkInfo(url).expired;
+ // A provider's suggested headers don't always mean VLC requires them.
+ // Only allow a header-marked link after the server has resolved it to direct media.
+ return validStream(url)&&capabilities?.direct===true&&
+  (!capabilities.needsHeaders||capabilities.serverResolved===true)&&
+  !movieLinkInfo(url).expired;
 }
 function sourceScore(source){
  if(!source.browserReady||source.expired)return -1000;
@@ -910,6 +914,7 @@ async function resolveFourkMirror(source,card,button){
    direct:viaRelay||(resolved.direct_file===true&&!resolved.requires_local_relay),
    needsHeaders:!viaRelay&&resolved.needs_headers===true,
    browserReady:false,
+   serverResolved:!viaRelay,
   };
   capabilities.browserReady=browserCanTry(mediaURL,capabilities);
   if(resolved.requires_local_relay){
@@ -922,7 +927,7 @@ async function resolveFourkMirror(source,card,button){
   const summary=card.querySelector("small");
   if(summary)summary.textContent=(source.quality||"Source")+
    (viaRelay?" · Authenticated relay ready · Limited session":
-    " · Resolved media"+(capabilities.needsHeaders?" · Provider headers required":" · Direct link"));
+    " · Resolved media"+(capabilities.needsHeaders?" · Header hints listed · Try in VLC":" · Direct link"));
   setWatchStatus(viaRelay?
    "An authorized, temporary relay link is ready. Try Play in browser or Open in VLC. Large files and unsupported codecs may still fail.":
    (resolved.note||"Media source resolved. Try playback if compatible."));
@@ -943,6 +948,7 @@ function chooseStream(url,card,capabilities,userQuality){
  card.classList.add("chosen");
  $("#watch-copy").disabled=false;
  $("#watch-vlc").disabled=!vlcURLReady(url,capabilities);
+ $("#watch-vlc").textContent=capabilities.needsHeaders&&capabilities.serverResolved?"Try in VLC":"Open in VLC";
  haltVideo();playerSource=capabilities;
  $("#watch-play").disabled=!capabilities.browserReady;
  $("#watch-fullscreen").disabled=true;
@@ -950,7 +956,7 @@ function chooseStream(url,card,capabilities,userQuality){
  if(info.expired){
   setWatchStatus("This URL appears expired. Open in VLC is disabled. Select Find sources to request a fresh link.");
  }else if(capabilities.needsHeaders){
-  setWatchStatus("This source requires provider HTTP headers. Open in VLC is disabled because this website only passes the URL, not headers. Try another direct source or copy the URL for troubleshooting.");
+  setWatchStatus(capabilities.serverResolved?"This is a resolved direct media URL. Try in VLC may work without the provider's suggested headers; if VLC rejects it, choose another source. Browser playback is not guaranteed.":"This source requires provider HTTP headers. Open in VLC is disabled for unverified links; select Resolve to check it first.");
  }else if(!capabilities.direct){
   setWatchStatus("This is a resolver address, not a verified direct media file. Open in VLC is disabled; choose a direct source instead.");
  }else if(info.hevc&&!hevcSupport()){
@@ -998,7 +1004,7 @@ async function copyWatchURL(){
 function openWatchVLC(){
  if(!selectedUrl||!playerSource)return;
  if(!vlcURLReady(selectedUrl,playerSource)){
-  setWatchStatus("This is not a verified, direct, header-free video URL. Choose a different source; VLC cannot receive the missing provider headers from this button.");
+  setWatchStatus("This is not a resolved direct media URL supported by the VLC launcher. Try Resolve or another source.");
   return;
  }
  const ua=navigator.userAgent||"";
