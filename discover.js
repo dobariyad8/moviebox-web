@@ -343,13 +343,18 @@ async function detail(id,goStraightToWatch=false){
 // Candidates are only displayed when MovieBox returns an exact title match.
 // This does NOT claim that the title has a verified video stream.
 const RECOMMENDATION_CATEGORIES=["hollywood","bollywood","indian-series","series"];
-const RECO_STORAGE="moviebox-recommendations-v4";
-const RECO_VERSION=4;
+const RECO_STORAGE="moviebox-recommendations-v5";
+const RECO_VERSION=5;
 const RECO_TTL=12*60*60*1000;
 const RECO_MAX_SEEDS=6;
-const RECO_SEARCH_TIMEOUT=8000;
+const RECO_SEARCH_TIMEOUT=6500;
 const RECO_FEED_TIMEOUT=14000;
 const RECO_MAX_CONCURRENT=4;
+// Metadata release dates are independent of provider catalogs. Exclude the
+// unavailable MovieBox endpoint from recommendation matching.
+const RECO_PROVIDER_MOVIES=["fourkhdhub","bdix_dhakaflix","bdix_circleftp"];
+const RECO_PROVIDER_SERIES=["dramachi","fourkhdhub","bdix_dhakaflix","bdix_circleftp"];
+const recoProviders=category=>(category==="series"||category==="indian-series")?RECO_PROVIDER_SERIES:RECO_PROVIDER_MOVIES;
 let recommendationSequence=0;
 const recommendationStarted=new Set();
 const recommendationControllers=new Set();
@@ -378,7 +383,7 @@ function normalizedTitle(title){
 }
 function candidateMatch(item,candidate,category){
  const title=typeof candidate==="string"?candidate:candidate?.title;
- if(!item.id||item.provider!=="moviebox"||normalizedTitle(item.title)!==normalizedTitle(title))return false;
+ if(!item.id||!recoProviders(category).includes(item.provider)||normalizedTitle(item.title)!==normalizedTitle(title))return false;
  if(category==="series"||category==="indian-series"){
   if(item.type!=="TV Show")return false;
  }else if(item.type!=="Movie")return false;
@@ -412,12 +417,12 @@ function renderRecommendationSection(category,items,busy=false){
  area.replaceChildren();
  if(busy){
   const state=document.createElement("p");state.className="explore-reco-loading";
-  state.textContent="Finding recently released titles in MovieBox…";
+  state.textContent="Checking recently released titles across available providers…";
   area.appendChild(state);return;
  }
  if(!items.length){
   const state=document.createElement("p");state.className="explore-reco-empty";
-  state.textContent="No matching recent titles found yet. Search for a specific title above.";
+  state.textContent="No recent catalog matches from available providers yet. Try Refresh or search above.";
   area.appendChild(state);return;
  }
  for(const item of items){
@@ -431,7 +436,7 @@ function renderRecommendationSection(category,items,busy=false){
   }else image.textContent=item.type==="TV Show"?"▤":"▶";
   const body=document.createElement("div");body.className="explore-reco-card-body";
   const label=document.createElement("p");label.className="explore-reco-label";
-  label.textContent=item.type+" · "+(item.releaseDate?"Released "+item.releaseDate:(item.year==="—"?"MovieBox catalog":item.year+" catalog"));
+  label.textContent=providerLabel(item.provider)+" · "+item.type+" · "+(item.releaseDate?"Released "+item.releaseDate:(item.year==="—"?"Catalog match":item.year+" catalog"));
   const title=document.createElement("h4");title.textContent=item.title;
   const controls=document.createElement("div");controls.className="explore-reco-actions";
   const watch=document.createElement("button");watch.type="button";watch.className="explore-reco-watch";
@@ -454,17 +459,33 @@ async function fetchReleaseCandidates(category,generation){
  }finally{clearTimeout(timeout);recommendationControllers.delete(controller)}
 }
 async function findRecommendation(candidate,category,generation){
- return recoEnqueue(async()=>{
+ // Keep requests globally bounded across the four shelves. Each failed
+ // alternative provider is skipped without dropping other matching results.
+ for(const provider of recoProviders(category)){
   if(generation!==recommendationSequence)return null;
-  const controller=new AbortController();recommendationControllers.add(controller);
-  const timer=setTimeout(()=>controller.abort(),RECO_SEARCH_TIMEOUT);
+  let match=null;
   try{
-   const data=await requestJSON("/api/search?provider=moviebox&query="+encodeURIComponent(candidate.title)+"&page=1",controller.signal);
-   const list=Array.isArray(data.items)?data.items.map(normalize):[];
-   const match=list.find(item=>candidateMatch(item,candidate,category));
-   return match?{...match,releaseDate:candidate.release_date||null,discoverySource:candidate.source||"metadata"}:null;
-  }finally{clearTimeout(timer);recommendationControllers.delete(controller)}
- });
+   match=await recoEnqueue(async()=>{
+    if(generation!==recommendationSequence)return null;
+    const controller=new AbortController();recommendationControllers.add(controller);
+    const timer=setTimeout(()=>controller.abort(),RECO_SEARCH_TIMEOUT);
+    try{
+     const path="/api/search?provider="+encodeURIComponent(provider)+
+      "&query="+encodeURIComponent(candidate.title)+"&page=1";
+     const data=await requestJSON(path,controller.signal);
+     if(generation!==recommendationSequence)return null;
+     const list=Array.isArray(data.items)?data.items.map(normalize):[];
+     return list.find(item=>item.provider===provider&&candidateMatch(item,candidate,category))||null;
+    }finally{clearTimeout(timer);recommendationControllers.delete(controller)}
+   });
+  }catch(error){
+   if(generation!==recommendationSequence)return null;
+   console.warn("Recommendation lookup unavailable:",provider,String(error?.message||error));
+  }
+  if(match)return {...match,releaseDate:candidate.release_date||null,
+   discoverySource:candidate.source||"metadata"};
+ }
+ return null;
 }
 async function loadRecommendationCategory(category,generation,force=false){
  if(!RECOMMENDATION_CATEGORIES.includes(category)||generation!==recommendationSequence)return;
