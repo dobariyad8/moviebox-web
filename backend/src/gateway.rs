@@ -220,7 +220,7 @@ mod tests {
   assert!(!Gateway::permitted_header("Cookie","session=private"));
   assert!(!Gateway::permitted_header("Authorization","Bearer abc"));
   assert!(!Gateway::permitted_header("Referer","file:///private"));
-  assert!(!Gateway::permitted_header("Referer","https://ok.example/\\r\\nExtra: 1"));
+  assert!(!Gateway::permitted_header("Referer","https://ok.example/\r\nExtra: 1"));
  }
  #[test]fn public_address_validation(){
   assert!(!public_address("127.0.0.1".parse().unwrap()));
